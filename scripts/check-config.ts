@@ -4,8 +4,12 @@
  */
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { loadLocationLists, loadYamlFile, providersConfigSchema } from "@core/config";
-import { ConfigError } from "@core/error";
+// Direct imports, not the @core/config barrel: the barrel loads the Nest config module, which validates the
+// whole environment (DATABASE_URL, …) on import. This check reads YAML only and must run without any secrets.
+import { loadLocationLists } from "@core/config/location-lists";
+import { providersConfigSchema } from "@core/config/providers.schema";
+import { loadYamlFile } from "@core/config/yaml-loader";
+import { ConfigError } from "@core/error/app-error";
 import { projectConfigSchema } from "@domains/projects/domain/project-config.schema";
 
 async function main(): Promise<void> {
