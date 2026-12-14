@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### CI/CD (2026-12-14)
+- API CI and Frontend CI split into parallel jobs (format, lint, types, boundaries/spec/config, unit, integration, e2e + contract, Docker; web lint, types, tests, build) with cached node_modules and one required result check each.
+- Manual production deploys: Railway (green-CI gate, Prisma migrations from Actions, api + worker, health check) and Vercel (green-CI gate, `/api` rewrite to Railway, smoke check).
+- Semantic release, OpenAPI publishing to SwaggerHub, 15-minute production health check with incident issues, PR failure digest.
+- Latest action majors (checkout v7, setup-node v7, cache v6, upload-artifact v7, github-script v9, buildx v4, build-push v7); `.nvmrc` = 24. See `docs/ci-cd.md`.
+
 ### Phase 3 — Discovery and crawling (2026-12-13)
 - Search profiles from project YAML (mirrored, toggle-only in the app) or created in the app; queries × named location lists (`config/locations/us_top_100.yaml`, `us_top_5.yaml`) or custom locations.
 - Search runs: planned per (query × location), resumable after restarts, freshness skip, per-provider monthly budget stop, retry + fallback (Serper → SerpApi → Brave), cost recorded per call (Decision 0011). Offline fake provider for development (`SEARCH_FAKE=true`, refused in production).

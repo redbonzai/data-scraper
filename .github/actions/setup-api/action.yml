@@ -1,0 +1,19 @@
+name: Set up API
+description: Node from .nvmrc, node_modules restored from cache (npm ci on a miss), Prisma client generated.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false # node_modules is cached below, which is faster than the npm cache
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: node_modules
+        key: api-node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci --no-audit --no-fund
+    - shell: bash
+      run: npx prisma generate

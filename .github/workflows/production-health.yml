@@ -1,0 +1,82 @@
+# Checks production every 15 minutes: API health, the admin app, and the admin app's /api rewrite.
+# Opens (or reopens) one issue labelled production-health when a check fails and closes it on recovery.
+# Variables: RAILWAY_API_URL, VERCEL_APP_URL (skipped until either is set). Optional secret: PRODUCTION_HEALTH_SLACK_WEBHOOK_URL.
+name: Production Health
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-health
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  health:
+    name: Check production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      API_URL: ${{ vars.RAILWAY_API_URL }}
+      APP_URL: ${{ vars.VERCEL_APP_URL }}
+    steps:
+      - name: Skip until production exists
+        id: gate
+        run: |
+          if [[ -z "$API_URL" && -z "$APP_URL" ]]; then
+            echo "::notice::RAILWAY_API_URL and VERCEL_APP_URL are not set; nothing to check yet."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.skip != 'true'
+      - name: Check endpoints
+        id: check
+        if: steps.gate.outputs.skip != 'true'
+        continue-on-error: true
+        run: bash scripts/ci/production-health-check.sh
+      - name: Open, update or close the incident issue
+        id: incident
+        if: steps.gate.outputs.skip != 'true'
+        uses: actions/github-script@v9
+        env:
+          FAILED: ${{ steps.check.outcome != 'success' }}
+        with:
+          script: |
+            const title = "[Production health] Endpoint check failing";
+            const label = "production-health";
+            const failed = process.env.FAILED === "true";
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const issues = await github.paginate(github.rest.issues.listForRepo, { ...context.repo, state: "all", labels: label, per_page: 100 });
+            const incident = issues.filter((i) => !i.pull_request && i.title === title).sort((a, b) => (a.state === b.state ? b.number - a.number : a.state === "open" ? -1 : 1))[0];
+            core.setOutput("was_open", String(Boolean(incident && incident.state === "open")));
+            if (failed) {
+              try { await github.rest.issues.getLabel({ ...context.repo, name: label }); }
+              catch (e) { if (e.status !== 404) throw e; await github.rest.issues.createLabel({ ...context.repo, name: label, color: "B60205", description: "Production availability incident" }); }
+              const body = `Production health check failed.\n\n- API: ${process.env.API_URL || "(not set)"}\n- Admin app: ${process.env.APP_URL || "(not set)"}\n\nRun: ${runUrl}`;
+              if (!incident) { await github.rest.issues.create({ ...context.repo, title, body, labels: [label] }); return; }
+              if (incident.state === "closed") await github.rest.issues.update({ ...context.repo, issue_number: incident.number, state: "open" });
+              await github.rest.issues.createComment({ ...context.repo, issue_number: incident.number, body: `Still failing. [Run](${runUrl})` });
+            } else if (incident && incident.state === "open") {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: incident.number, body: `Recovered. [Run](${runUrl})` });
+              await github.rest.issues.update({ ...context.repo, issue_number: incident.number, state: "closed" });
+            }
+      - name: Slack alert
+        if: steps.gate.outputs.skip != 'true' && (steps.check.outcome != 'success' || steps.incident.outputs.was_open == 'true')
+        continue-on-error: true
+        env:
+          WEBHOOK: ${{ secrets.PRODUCTION_HEALTH_SLACK_WEBHOOK_URL }}
+          TEXT: ${{ steps.check.outcome != 'success' && 'Lead Engine production health check FAILED' || 'Lead Engine production health recovered' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ -z "$WEBHOOK" ]] && { echo "No Slack webhook configured"; exit 0; }
+          jq -n --arg t "$TEXT: $RUN_URL" '{text: $t}' | curl -fsS --max-time 10 -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"
+      - name: Fail the run when production is down
+        if: steps.gate.outputs.skip != 'true' && steps.check.outcome != 'success'
+        run: |
+          echo "::error::Production health check failed (see the incident issue)"
+          exit 1

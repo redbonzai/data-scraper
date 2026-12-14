@@ -1,0 +1,48 @@
+# Semantic release from conventional commits on main: version bump, CHANGELOG.md, git tag and GitHub release.
+# Secret: RELEASE_PAT (fine-grained token, Contents: read and write; must be allowed to push to main).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Semantic release
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, 'chore(release)')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check RELEASE_PAT
+        env:
+          RELEASE_PAT: ${{ secrets.RELEASE_PAT }}
+        run: |
+          if [[ -z "$RELEASE_PAT" ]]; then
+            echo "::warning::RELEASE_PAT is not set; skipping the release. Add a token with Contents: read and write."
+            echo "skip=true" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@v7
+        if: env.skip != 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-api
+        if: env.skip != 'true'
+      - name: Release
+        if: env.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+        run: npx semantic-release
