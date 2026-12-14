@@ -1,0 +1,4472 @@
+openapi: 3.0.3
+info:
+  title: Lead Engine API
+  version: 1.0.0
+  license:
+    name: UNLICENSED (proprietary)
+  description: 'Admin API for Lead Engine: lead discovery, crawling, extraction, pipeline and project connectors.
+
+
+    - All routes except those with `security: []` require an admin session cookie (`le_session`) obtained through Google sign-in.
+
+    - `x-phase` is the phase that delivers the operation (see docs/plan.md); `x-context` is the owning bounded context.
+
+    - `x-requires: super_admin` marks super-admin-only operations.
+
+    - State-changing requests must send `X-Requested-With: lead-engine`.
+
+    - Errors use the `Error` schema: `{ error: { code, message, details? } }`.'
+servers:
+- url: http://localhost:3000/api
+  description: Local
+- url: https://api.lead-engine.example/api
+  description: Production (domain TBD)
+security:
+- sessionCookie: []
+tags:
+- name: System
+  description: Health and operations (core)
+- name: Auth
+  description: Google sign-in and sessions (core/auth)
+- name: Access
+  description: Access rules, admins and audit (admin-access)
+- name: Projects
+  description: Onboarded sites and their YAML config (projects)
+- name: Discovery
+  description: Search profiles, runs and hits (discovery)
+- name: Crawling
+  description: Sites and fetched pages (crawling)
+- name: Leads
+  description: Companies, contacts and global search (leads)
+- name: Compliance
+  description: Suppression and data-subject requests (compliance)
+- name: Reporting
+  description: Dashboard read model (reporting)
+- name: Pipeline
+  description: Pipelines, stages, cards, activities and tasks (pipeline)
+- name: Data exchange
+  description: Exports, imports, Google Sheets and extension captures (data-exchange)
+- name: Connectors
+  description: Project-site accounts, products, checkout links and webhooks (connectors)
+- name: Enrichment
+  description: Third-party enrichment (enrichment)
+paths:
+  /health:
+    get:
+      tags:
+      - System
+      operationId: getHealth
+      x-implemented: true
+      summary: Liveness and dependency checks
+      x-phase: 1
+      x-context: core/health
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: A dependency is down
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /v1/auth/google/start:
+    get:
+      tags:
+      - Auth
+      operationId: startGoogleSignIn
+      x-implemented: true
+      summary: Redirect to Google sign-in
+      x-phase: 2
+      x-context: core/auth
+      security: []
+      parameters:
+      - name: returnTo
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^/
+        description: Same-origin path to return to after sign-in
+      responses:
+        '302':
+          description: Redirect to accounts.google.com with state, nonce and PKCE challenge
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/auth/google/callback:
+    get:
+      tags:
+      - Auth
+      operationId: completeGoogleSignIn
+      x-implemented: true
+      summary: Google OIDC callback
+      x-phase: 2
+      x-context: core/auth
+      description: Verifies state, PKCE and the ID token, requires a verified email, checks access rules, creates a session
+        cookie and redirects to the app. Denied sign-ins redirect to `/sign-in?error=not_allowed` and are audit-logged.
+      security: []
+      parameters:
+      - name: code
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: error
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '302':
+          description: Redirect to the admin app (session cookie set) or to the sign-in page with an error code
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      operationId: signOut
+      x-implemented: true
+      summary: End the current session
+      x-phase: 2
+      x-context: core/auth
+      responses:
+        '204':
+          description: Session revoked, cookie cleared
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/me:
+    get:
+      tags:
+      - Auth
+      operationId: getMe
+      x-implemented: true
+      summary: Current admin and session
+      x-phase: 2
+      x-context: core/auth
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/access-rules:
+    get:
+      tags:
+      - Access
+      operationId: listAccessRules
+      x-implemented: true
+      summary: List access rules
+      x-phase: 2
+      x-context: admin-access
+      x-requires: super_admin
+      parameters:
+      - name: active
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - domain
+          - email
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessRule'
+              example:
+              - id: 7b1c2f5e-2d7a-4c71-9a3a-0f6f0b1f8a10
+                kind: domain
+                value: warehousejobs.com
+                superAdmin: false
+                active: true
+                note: null
+                source: config
+                createdBy: null
+                createdAt: '2026-12-11T20:00:00Z'
+                updatedAt: '2026-12-11T20:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Access
+      operationId: createAccessRule
+      x-implemented: true
+      summary: Add an allowed domain or email exception
+      x-phase: 2
+      x-context: admin-access
+      x-requires: super_admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccessRule'
+            example:
+              kind: email
+              value: partner@example.com
+              note: Contractor
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/access-rules/{id}:
+    patch:
+      tags:
+      - Access
+      operationId: updateAccessRule
+      x-implemented: true
+      summary: Activate, deactivate or change super-admin
+      x-phase: 2
+      x-context: admin-access
+      description: Rules seeded from config or env cannot be deleted, only deactivated. Removing the last super-admin is rejected
+        (409).
+      x-requires: super_admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccessRule'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRule'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Access
+      operationId: deleteAccessRule
+      x-implemented: true
+      summary: Delete a UI-created rule
+      x-phase: 2
+      x-context: admin-access
+      x-requires: super_admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/admin-users:
+    get:
+      tags:
+      - Access
+      operationId: listAdminUsers
+      x-implemented: true
+      summary: Admins who have signed in
+      x-phase: 2
+      x-context: admin-access
+      x-requires: super_admin
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminUser'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/audit-log:
+    get:
+      tags:
+      - Access
+      operationId: listAuditLog
+      x-implemented: true
+      summary: Audit log
+      x-phase: 2
+      x-context: core/audit
+      x-requires: super_admin
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: entityType
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: actor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEntry'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/projects:
+    get:
+      tags:
+      - Projects
+      operationId: listProjects
+      x-implemented: true
+      summary: List onboarded projects
+      x-phase: 2
+      x-context: projects
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/projects/{slug}:
+    get:
+      tags:
+      - Projects
+      operationId: getProject
+      x-implemented: true
+      summary: Get a project
+      x-phase: 2
+      x-context: projects
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{slug}/config:
+    get:
+      tags:
+      - Projects
+      operationId: getProjectConfig
+      x-implemented: true
+      summary: Active YAML config and diff from the previous version
+      x-phase: 2
+      x-context: projects
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectConfigVersion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{slug}/config/versions:
+    get:
+      tags:
+      - Projects
+      operationId: listProjectConfigVersions
+      x-implemented: true
+      summary: Config version history
+      x-phase: 2
+      x-context: projects
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectConfigVersion'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/reload:
+    post:
+      tags:
+      - Projects
+      operationId: reloadProjects
+      x-implemented: true
+      summary: Re-read config/projects/*.yaml
+      x-phase: 2
+      x-context: projects
+      description: Valid files become new versions; invalid files are rejected and the previous version stays active.
+      x-requires: super_admin
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReloadResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/config/providers:
+    get:
+      tags: &id001
+      - Projects
+      operationId: listProviders
+      x-implemented: true
+      summary: Provider status from providers.yaml (no secrets)
+      x-phase: 2
+      x-context: core/config
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProviderStatus'
+        '401': &id002
+          $ref: '#/components/responses/Unauthorized'
+  /v1/projects/{slug}/search-profiles:
+    get:
+      tags:
+      - Discovery
+      operationId: listSearchProfiles
+      x-implemented: true
+      summary: List search profiles
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SearchProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Discovery
+      operationId: createSearchProfile
+      x-implemented: true
+      summary: Create a search profile
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertSearchProfile'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/search-profiles/{id}:
+    get:
+      tags:
+      - Discovery
+      operationId: getSearchProfile
+      x-implemented: true
+      summary: Get a search profile
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Discovery
+      operationId: updateSearchProfile
+      x-implemented: true
+      summary: Update a search profile
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertSearchProfile'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/search-profiles/{id}/runs:
+    post:
+      tags:
+      - Discovery
+      operationId: runSearchProfile
+      x-implemented: true
+      summary: Run now
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/search-runs:
+    get:
+      tags:
+      - Discovery
+      operationId: listSearchRuns
+      x-implemented: true
+      summary: Search run history
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: projectSlug
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: profileId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SearchRun'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/search-runs/{id}:
+    get:
+      tags:
+      - Discovery
+      operationId: getSearchRun
+      x-implemented: true
+      summary: Get a search run
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/search-runs/{id}/hits:
+    get:
+      tags:
+      - Discovery
+      operationId: listSearchHits
+      x-implemented: true
+      summary: Hits of a run with triage decisions
+      x-phase: 3
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: decision
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SearchHit'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sites:
+    get:
+      tags:
+      - Crawling
+      operationId: listSites
+      x-implemented: true
+      summary: Sites scanned
+      x-phase: 3
+      x-context: crawling
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: robotsDecision
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: projectSlug
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Site'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/sites/{id}:
+    get:
+      tags:
+      - Crawling
+      operationId: getSite
+      x-implemented: true
+      summary: Get a site
+      x-phase: 3
+      x-context: crawling
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Site'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sites/{id}/pages:
+    get:
+      tags:
+      - Crawling
+      operationId: listSitePages
+      x-implemented: true
+      summary: Pages fetched for a site
+      x-phase: 3
+      x-context: crawling
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Page'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/pages/{id}:
+    get:
+      tags:
+      - Crawling
+      operationId: getPage
+      x-implemented: true
+      summary: Get a page (with a short-lived raw HTML link)
+      x-phase: 3
+      x-context: crawling
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/companies:
+    get:
+      tags:
+      - Leads
+      operationId: listCompanies
+      summary: Search and filter companies
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Full-text over name, domain, contact points
+      - name: projectSlug
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: segment
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: country
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: region
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: hasEmail
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: hasPhone
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: hiring
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: stage
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: source
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: foundFrom
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: foundTo
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - name
+          - -firstFoundAt
+          - firstFoundAt
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CompanySummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Leads
+      operationId: createCompany
+      summary: Manual entry
+      x-phase: 5
+      x-context: leads
+      description: Region policy applies; duplicates by domain return 409 with the existing id in details.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCompany'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/companies/{id}:
+    get:
+      tags:
+      - Leads
+      operationId: getCompany
+      summary: Company detail with provenance
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Leads
+      operationId: updateCompany
+      summary: Edit company fields
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCompany'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/companies/{id}/merge:
+    post:
+      tags:
+      - Leads
+      operationId: mergeCompanies
+      summary: Merge another company into this one
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MergeCompanies'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/companies/{id}/contacts:
+    get:
+      tags:
+      - Leads
+      operationId: listCompanyContacts
+      summary: Contacts at a company
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/companies/{id}/enrich:
+    post:
+      tags:
+      - Enrichment
+      operationId: enrichCompany
+      summary: Request enrichment (if a provider is enabled)
+      x-phase: 10
+      x-context: enrichment
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrichmentRequestResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/contacts:
+    get:
+      tags:
+      - Leads
+      operationId: listContacts
+      summary: Search and filter contacts
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: companyId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: country
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: hasEmail
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: suppressed
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: lawfulBasis
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContactSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Leads
+      operationId: createContact
+      summary: Manual entry
+      x-phase: 5
+      x-context: leads
+      description: Rejected with 422 `REGION_POLICY` when the region allows generic inboxes only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertContact'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/contacts/{id}:
+    get:
+      tags:
+      - Leads
+      operationId: getContact
+      summary: Contact detail
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Leads
+      operationId: updateContact
+      summary: Edit a contact
+      x-phase: 5
+      x-context: leads
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertContact'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/contacts/{id}/erase:
+    post:
+      tags:
+      - Compliance
+      operationId: eraseContact
+      summary: 'Data-subject erasure: delete and suppress'
+      x-phase: 10
+      x-context: compliance
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Erased and suppressed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/suppressions:
+    get:
+      tags:
+      - Compliance
+      operationId: listSuppressions
+      summary: Suppression list
+      x-phase: 4
+      x-context: compliance
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Suppression'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Compliance
+      operationId: createSuppression
+      summary: Suppress an email, phone or domain
+      x-phase: 4
+      x-context: compliance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSuppression'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Suppression'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/search:
+    get:
+      tags:
+      - Leads
+      operationId: globalSearch
+      summary: Global search (⌘K)
+      x-phase: 5
+      x-context: reporting
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 2
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 25
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlobalSearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{slug}/dashboard:
+    get:
+      tags:
+      - Reporting
+      operationId: getDashboard
+      summary: Dashboard figures
+      x-phase: 5
+      x-context: reporting
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/exports:
+    post:
+      tags:
+      - Data exchange
+      operationId: createExport
+      summary: Export a table or view (CSV, XLSX, Google Sheet)
+      x-phase: 5
+      x-context: data-exchange
+      description: '`google_sheet` is delivered in Phase 7.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/exports/{id}:
+    get:
+      tags:
+      - Data exchange
+      operationId: getExport
+      summary: Export status
+      x-phase: 5
+      x-context: data-exchange
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/imports:
+    post:
+      tags:
+      - Data exchange
+      operationId: createImport
+      summary: Upload a CSV (generic or Sales Navigator)
+      x-phase: 7
+      x-context: data-exchange
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                preset:
+                  type: string
+                  enum:
+                  - generic
+                  - sales_navigator
+                projectSlug:
+                  type: string
+              required:
+              - file
+              - projectSlug
+      responses:
+        '201':
+          description: Uploaded and previewed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/imports/{id}:
+    get:
+      tags:
+      - Data exchange
+      operationId: getImport
+      summary: Import status and preview
+      x-phase: 7
+      x-context: data-exchange
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/imports/{id}/commit:
+    post:
+      tags:
+      - Data exchange
+      operationId: commitImport
+      summary: Commit a previewed import
+      x-phase: 7
+      x-context: data-exchange
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitImport'
+      responses:
+        '202':
+          description: Committing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/captures:
+    post:
+      tags:
+      - Data exchange
+      operationId: createCapture
+      summary: Save a lead from the browser extension
+      x-phase: 8
+      x-context: data-exchange
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Capture'
+      responses:
+        '201':
+          description: Card created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{slug}/pipelines:
+    get:
+      tags:
+      - Pipeline
+      operationId: listPipelines
+      summary: Pipelines of a project
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Pipeline
+      operationId: createPipeline
+      summary: Create a pipeline
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertPipeline'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/pipelines/{id}:
+    get:
+      tags:
+      - Pipeline
+      operationId: getPipeline
+      summary: Get a pipeline
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Pipeline
+      operationId: updatePipeline
+      summary: Rename, change card type or custom fields
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertPipeline'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/pipelines/{id}/stages:
+    put:
+      tags:
+      - Pipeline
+      operationId: replaceStages
+      summary: Rename, reorder, add or remove stages
+      x-phase: 6
+      x-context: pipeline
+      description: Removing a stage that holds cards requires a `moveCardsFrom` entry for it, otherwise 409.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceStages'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/pipelines/{id}/cards:
+    get:
+      tags:
+      - Pipeline
+      operationId: listCards
+      summary: Cards on a board
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: stageId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: ownerEmail
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: followUpDue
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: segment
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Card'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Pipeline
+      operationId: createCard
+      summary: Add to pipeline
+      x-phase: 6
+      x-context: pipeline
+      description: One card per pipeline per company (409 with the existing card id).
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCard'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/cards/{id}:
+    get:
+      tags:
+      - Pipeline
+      operationId: getCard
+      summary: Card detail
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Pipeline
+      operationId: updateCard
+      summary: Edit a card
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCard'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/cards/{id}/move:
+    post:
+      tags:
+      - Pipeline
+      operationId: moveCard
+      summary: Drag and drop
+      x-phase: 6
+      x-context: pipeline
+      description: 409 when `version` is stale (another admin moved it).
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveCard'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/cards/{id}/activities:
+    get:
+      tags:
+      - Pipeline
+      operationId: listActivities
+      summary: Activity log
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Activity'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Pipeline
+      operationId: createActivity
+      summary: Add a note, call, email or meeting
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActivity'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/cards/{id}/tasks:
+    get:
+      tags:
+      - Pipeline
+      operationId: listCardTasks
+      summary: Tasks on a card
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CardTask'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Pipeline
+      operationId: createCardTask
+      summary: Add a task
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertCardTask'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardTask'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/tasks/{id}:
+    patch:
+      tags:
+      - Pipeline
+      operationId: updateCardTask
+      summary: Edit or complete a task
+      x-phase: 6
+      x-context: pipeline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertCardTask'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardTask'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/projects/{slug}/products:
+    get:
+      tags:
+      - Connectors
+      operationId: listProducts
+      summary: Products the project sells
+      x-phase: 9
+      x-context: connectors
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/cards/{id}/connector:
+    get:
+      tags:
+      - Connectors
+      operationId: getConnectorStatus
+      summary: Account status in the connected site
+      x-phase: 9
+      x-context: connectors
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/cards/{id}/connector/lookup:
+    post:
+      tags:
+      - Connectors
+      operationId: lookupAccount
+      summary: Check whether the company already has an account
+      x-phase: 9
+      x-context: connectors
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/cards/{id}/connector/accounts:
+    post:
+      tags:
+      - Connectors
+      operationId: createAccount
+      summary: Create the account and invite the owner
+      x-phase: 9
+      x-context: connectors
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccount'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/cards/{id}/connector/checkout-links:
+    post:
+      tags:
+      - Connectors
+      operationId: createCheckoutLink
+      summary: Generate a checkout link for a product
+      x-phase: 9
+      x-context: connectors
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCheckoutLink'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/webhooks/{slug}:
+    post:
+      tags:
+      - Connectors
+      operationId: receiveWebhook
+      summary: Signed webhook from a connected site
+      x-phase: 9
+      x-context: connectors
+      description: Public route authenticated by signature; replays (same id) are acknowledged without effect; timestamps
+        older than 5 minutes are rejected.
+      security: []
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      - name: X-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+        description: HMAC-SHA256 of `timestamp.body` with the project's webhook secret
+      - name: X-Timestamp
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                  - order.paid
+                  - order.refunded
+                  - subscription.updated
+                  - invite.accepted
+                  - job.first_posted
+                data:
+                  type: object
+                  additionalProperties: true
+              required:
+              - id
+              - type
+              - data
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAck'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/config/location-lists:
+    get:
+      operationId: listLocationLists
+      x-implemented: true
+      summary: Named location lists from config/locations
+      tags: *id001
+      x-phase: 3
+      x-context: core
+      responses:
+        '200':
+          description: Lists
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LocationListSummary'
+        '401': *id002
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: le_session
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: BAD_REQUEST
+              message: Malformed JSON
+    Unauthorized:
+      description: No valid session
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Sign in required
+    Forbidden:
+      description: Signed in but not allowed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: FORBIDDEN
+              message: Super admin required
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: NOT_FOUND
+              message: Company not found
+    Conflict:
+      description: Conflicts with current state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: CONFLICT
+              message: Access rule already exists
+    ValidationFailed:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: VALIDATION_FAILED
+              message: value must be a domain
+              details:
+                field: value
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: NOT_FOUND
+            message:
+              type: string
+              example: Company not found
+            details:
+              type: object
+              additionalProperties: true
+          required:
+          - code
+          - message
+      required:
+      - error
+    PaginationMeta:
+      type: object
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+      - total
+      - page
+      - pageSize
+      - totalPages
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+        version:
+          type: string
+        checks:
+          type: object
+          properties:
+            database:
+              type: string
+              enum:
+              - up
+              - down
+            redis:
+              type: string
+              enum:
+              - up
+              - down
+            storage:
+              type: string
+              enum:
+              - up
+              - down
+              - disabled
+      required:
+      - status
+      - checks
+    AdminUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+          nullable: true
+        pictureUrl:
+          type: string
+          nullable: true
+        superAdmin:
+          type: boolean
+        lastSignInAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - superAdmin
+      - createdAt
+    Me:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/AdminUser'
+        sessionExpiresAt:
+          type: string
+          format: date-time
+      required:
+      - user
+      - sessionExpiresAt
+    AccessRule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - domain
+          - email
+        value:
+          type: string
+          example: warehousejobs.com
+        superAdmin:
+          type: boolean
+          description: 'Only for kind=email: grants super-admin rights'
+        active:
+          type: boolean
+        note:
+          type: string
+          nullable: true
+        source:
+          type: string
+          enum:
+          - config
+          - env
+          - ui
+        createdBy:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - kind
+      - value
+      - superAdmin
+      - active
+      - source
+      - createdAt
+      - updatedAt
+    CreateAccessRule:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - domain
+          - email
+        value:
+          type: string
+          maxLength: 254
+        superAdmin:
+          type: boolean
+        note:
+          type: string
+          maxLength: 500
+      required:
+      - kind
+      - value
+    UpdateAccessRule:
+      type: object
+      properties:
+        active:
+          type: boolean
+        superAdmin:
+          type: boolean
+        note:
+          type: string
+          maxLength: 500
+          nullable: true
+    AuditEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        actor:
+          type: string
+          nullable: true
+        action:
+          type: string
+          example: access_rule.created
+        entityType:
+          type: string
+        entityId:
+          type: string
+          nullable: true
+        before:
+          type: object
+          additionalProperties: true
+          nullable: true
+        after:
+          type: object
+          additionalProperties: true
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - action
+      - entityType
+      - createdAt
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        connector:
+          type: string
+          example: warehousejobs
+        enabled:
+          type: boolean
+        configVersion:
+          type: integer
+        configHash:
+          type: string
+        segments:
+          type: array
+          items:
+            type: string
+        regions:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              enabled:
+                type: boolean
+              personalData:
+                type: string
+                enum:
+                - full
+                - generic_inboxes_only
+        loadedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - slug
+      - name
+      - connector
+      - enabled
+      - configVersion
+      - configHash
+      - loadedAt
+    ProjectConfigVersion:
+      type: object
+      properties:
+        version:
+          type: integer
+        hash:
+          type: string
+        loadedAt:
+          type: string
+          format: date-time
+        yaml:
+          type: string
+          description: Active YAML text (no secrets by design)
+        diff:
+          type: string
+          description: Unified diff against the previous version
+          nullable: true
+      required:
+      - version
+      - hash
+      - loadedAt
+      - yaml
+    ReloadResult:
+      type: object
+      properties:
+        loaded:
+          type: array
+          items:
+            type: object
+            properties:
+              slug:
+                type: string
+              version:
+                type: integer
+              changed:
+                type: boolean
+        rejected:
+          type: array
+          items:
+            type: object
+            properties:
+              file:
+                type: string
+              errors:
+                type: array
+                items:
+                  type: string
+      required:
+      - loaded
+      - rejected
+    ProviderStatus:
+      type: object
+      properties:
+        category:
+          type: string
+          enum:
+          - search
+          - enrichment
+          - llm
+          - outreach
+          - google
+        name:
+          type: string
+        enabled:
+          type: boolean
+        default:
+          type: boolean
+        keyConfigured:
+          type: boolean
+          description: Whether the named env var is set; the value is never returned
+      required:
+      - category
+      - name
+      - enabled
+      - keyConfigured
+    SearchProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectSlug:
+          type: string
+        name:
+          type: string
+        queries:
+          type: array
+          items:
+            type: string
+        locations:
+          type: array
+          items:
+            type: string
+        segments:
+          type: array
+          items:
+            type: string
+        excludeDomains:
+          type: array
+          items:
+            type: string
+        provider:
+          type: string
+          nullable: true
+        schedule:
+          type: string
+          description: 5-field cron in UTC; null = on demand
+          nullable: true
+        maxResultsPerQuery:
+          type: integer
+        freshnessDays:
+          type: integer
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum:
+          - config
+          - ui
+          description: config = mirrored from config/projects/<slug>.yaml (only `active` editable here)
+        locationSource:
+          type: string
+          description: '"metro_list:<name>" or "explicit"'
+        scheduleActive:
+          type: boolean
+          description: 'Schedule fires: profile active and providers.yaml discovery.schedules_enabled'
+        nextRunAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - active
+      - id
+      - locations
+      - name
+      - projectSlug
+      - queries
+      - scheduleActive
+      - source
+    UpsertSearchProfile:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        queries:
+          type: array
+          items:
+            type: string
+            maxLength: 200
+        locations:
+          type: array
+          items:
+            type: string
+        segments:
+          type: array
+          items:
+            type: string
+        excludeDomains:
+          type: array
+          items:
+            type: string
+        provider:
+          type: string
+          nullable: true
+        schedule:
+          type: string
+          nullable: true
+        maxResultsPerQuery:
+          type: integer
+          minimum: 1
+          maximum: 100
+        freshnessDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+        active:
+          type: boolean
+        locationList:
+          type: string
+          nullable: true
+          description: Name of a list in config/locations; replaces `locations`
+      required:
+      - name
+      - queries
+    SearchRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        profileId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - completed
+          - stopped_budget
+          - failed
+        queriesPlanned:
+          type: integer
+        queriesExecuted:
+          type: integer
+        queriesSkippedFresh:
+          type: integer
+        hits:
+          type: integer
+        hitsAccepted:
+          type: integer
+        costUsd:
+          type: number
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        projectSlug:
+          type: string
+        profileName:
+          type: string
+        trigger:
+          type: string
+          enum:
+          - manual
+          - schedule
+        requestedBy:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - profileId
+      - status
+    SearchHit:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        runId:
+          type: string
+          format: uuid
+        query:
+          type: string
+        location:
+          type: string
+          nullable: true
+        rank:
+          type: integer
+        url:
+          type: string
+          format: uri
+        title:
+          type: string
+          nullable: true
+        snippet:
+          type: string
+          nullable: true
+        domain:
+          type: string
+        score:
+          type: number
+        decision:
+          type: string
+          enum:
+          - accepted
+          - below_threshold
+          - excluded
+          - listing
+          - duplicate
+        reasons:
+          type: array
+          items:
+            type: string
+          description: Matched (+) and negative (-) keywords and the deciding rule
+      required:
+      - id
+      - runId
+      - query
+      - rank
+      - url
+      - domain
+      - score
+      - decision
+    Site:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        domain:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - crawling
+          - done
+          - blocked
+          - error
+        robotsDecision:
+          type: string
+          enum:
+          - allowed
+          - partially_disallowed
+          - disallowed
+          - unknown
+        crawlDelaySeconds:
+          type: number
+          nullable: true
+        pagesFetched:
+          type: integer
+        lastCrawledAt:
+          type: string
+          format: date-time
+          nullable: true
+        blockedReason:
+          type: string
+          nullable: true
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        projects:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - domain
+      - status
+      - robotsDecision
+      - pagesFetched
+    Page:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          format: uuid
+        url:
+          type: string
+        pageType:
+          type: string
+          enum:
+          - home
+          - contact
+          - about
+          - careers
+          - team
+          - locations
+          - other
+        httpStatus:
+          type: integer
+        contentHash:
+          type: string
+        rendered:
+          type: boolean
+          description: true if headless browser was needed
+        fetchedAt:
+          type: string
+          format: date-time
+        rawHtmlUrl:
+          type: string
+          description: Short-lived signed URL to the stored HTML (GET /pages/{id} only; null in lists or when storage is off)
+          nullable: true
+        bytes:
+          type: integer
+        title:
+          type: string
+          nullable: true
+      required:
+      - id
+      - siteId
+      - url
+      - pageType
+      - httpStatus
+      - contentHash
+      - fetchedAt
+    Provenance:
+      type: object
+      properties:
+        pageId:
+          type: string
+          format: uuid
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        source:
+          type: string
+          enum:
+          - scrape
+          - llm
+          - csv
+          - extension
+          - manual
+          - enrichment
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        evidence:
+          type: string
+          description: Quote the value was taken from
+          nullable: true
+        observedAt:
+          type: string
+          format: date-time
+      required:
+      - source
+      - confidence
+      - observedAt
+    ContactPoint:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - email
+          - phone
+          - linkedin
+          - facebook
+          - instagram
+          - x
+          - youtube
+          - website
+        value:
+          type: string
+        role:
+          type: string
+          description: e.g. hiring, general, sales
+          nullable: true
+        verified:
+          type: boolean
+        suppressed:
+          type: boolean
+        provenance:
+          type: array
+          items:
+            $ref: '#/components/schemas/Provenance'
+      required:
+      - id
+      - type
+      - value
+      - verified
+      - suppressed
+    Location:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        line1:
+          type: string
+          nullable: true
+        line2:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        region:
+          type: string
+          nullable: true
+        postalCode:
+          type: string
+          nullable: true
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2
+        lat:
+          type: number
+          nullable: true
+        lng:
+          type: number
+          nullable: true
+        isHq:
+          type: boolean
+      required:
+      - id
+      - country
+      - isHq
+    HiringSignal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        roleTitle:
+          type: string
+        pageId:
+          type: string
+          format: uuid
+          nullable: true
+        firstSeenAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - roleTitle
+      - firstSeenAt
+      - lastSeenAt
+    CompanySummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        domain:
+          type: string
+          nullable: true
+        segment:
+          type: string
+          enum:
+          - smb_employer
+          - staffing_agency
+          - enterprise
+          - unknown
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        region:
+          type: string
+          nullable: true
+        hasEmail:
+          type: boolean
+        hasPhone:
+          type: boolean
+        hiring:
+          type: boolean
+        pipelineStage:
+          type: string
+          nullable: true
+        firstFoundAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - name
+      - hasEmail
+      - hasPhone
+      - hiring
+      - firstFoundAt
+    Company:
+      allOf:
+      - $ref: '#/components/schemas/CompanySummary'
+      - type: object
+        properties:
+          industry:
+            type: string
+            nullable: true
+          sizeEstimate:
+            type: string
+            nullable: true
+          description:
+            type: string
+            nullable: true
+          locations:
+            type: array
+            items:
+              $ref: '#/components/schemas/Location'
+          contactPoints:
+            type: array
+            items:
+              $ref: '#/components/schemas/ContactPoint'
+          hiringSignals:
+            type: array
+            items:
+              $ref: '#/components/schemas/HiringSignal'
+          contacts:
+            type: array
+            items:
+              $ref: '#/components/schemas/ContactSummary'
+          sources:
+            type: array
+            items:
+              type: object
+              properties:
+                kind:
+                  type: string
+                ref:
+                  type: string
+                at:
+                  type: string
+                  format: date-time
+          cards:
+            type: array
+            items:
+              type: object
+              properties:
+                cardId:
+                  type: string
+                  format: uuid
+                pipelineId:
+                  type: string
+                  format: uuid
+                projectSlug:
+                  type: string
+                stage:
+                  type: string
+    UpdateCompany:
+      type: object
+      properties:
+        name:
+          type: string
+        segment:
+          type: string
+          enum:
+          - smb_employer
+          - staffing_agency
+          - enterprise
+          - unknown
+        industry:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+    CreateCompany:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        domain:
+          type: string
+        segment:
+          type: string
+        country:
+          type: string
+        city:
+          type: string
+        region:
+          type: string
+        emails:
+          type: array
+          items:
+            type: string
+        phones:
+          type: array
+          items:
+            type: string
+        linkedinUrl:
+          type: string
+      required:
+      - name
+    MergeCompanies:
+      type: object
+      properties:
+        sourceCompanyId:
+          type: string
+          format: uuid
+      required:
+      - sourceCompanyId
+    ContactSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        title:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        hasEmail:
+          type: boolean
+        hasPhone:
+          type: boolean
+      required:
+      - id
+      - companyId
+      - name
+      - hasEmail
+      - hasPhone
+    Contact:
+      allOf:
+      - $ref: '#/components/schemas/ContactSummary'
+      - type: object
+        properties:
+          linkedinUrl:
+            type: string
+            nullable: true
+          contactPoints:
+            type: array
+            items:
+              $ref: '#/components/schemas/ContactPoint'
+          source:
+            type: string
+            enum:
+            - scrape
+            - llm
+            - csv
+            - extension
+            - manual
+            - enrichment
+          lawfulBasis:
+            type: string
+            enum:
+            - legitimate_interest
+            - consent
+            - contract
+            - not_applicable
+          consent:
+            type: object
+            properties:
+              marketingEmail:
+                type: string
+                enum:
+                - none
+                - opted_in
+                - opted_out
+              recordedAt:
+                type: string
+                format: date-time
+                nullable: true
+          suppressed:
+            type: boolean
+          createdAt:
+            type: string
+            format: date-time
+    UpsertContact:
+      type: object
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        title:
+          type: string
+        emails:
+          type: array
+          items:
+            type: string
+        phones:
+          type: array
+          items:
+            type: string
+        linkedinUrl:
+          type: string
+        country:
+          type: string
+      required:
+      - companyId
+      - name
+    Suppression:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - email
+          - phone
+          - domain
+        value:
+          type: string
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - kind
+      - value
+      - reason
+      - createdAt
+    CreateSuppression:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - email
+          - phone
+          - domain
+        value:
+          type: string
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - kind
+      - value
+      - reason
+    GlobalSearchResult:
+      type: object
+      properties:
+        companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompanySummary'
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactSummary'
+        sites:
+          type: array
+          items:
+            $ref: '#/components/schemas/Site'
+        cards:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              pipelineId:
+                type: string
+                format: uuid
+              stage:
+                type: string
+      required:
+      - companies
+      - contacts
+      - sites
+      - cards
+    Dashboard:
+      type: object
+      properties:
+        projectSlug:
+          type: string
+        period:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date-time
+            to:
+              type: string
+              format: date-time
+        totals:
+          type: object
+          properties:
+            searchesRun:
+              type: integer
+            sitesScanned:
+              type: integer
+            pagesFetched:
+              type: integer
+            companies:
+              type: integer
+            contactsWithEmail:
+              type: integer
+            contactsWithPhone:
+              type: integer
+            newLeadsThisWeek:
+              type: integer
+            wonRevenueCents:
+              type: integer
+        spend:
+          type: object
+          properties:
+            searchUsd:
+              type: number
+            llmUsd:
+              type: number
+            budgetUsd:
+              type: number
+        pipeline:
+          type: array
+          items:
+            type: object
+            properties:
+              stageId:
+                type: string
+                format: uuid
+              stage:
+                type: string
+              cards:
+                type: integer
+              valueCents:
+                type: integer
+        crawlErrors:
+          type: integer
+        followUpsDueToday:
+          type: integer
+      required:
+      - projectSlug
+      - totals
+      - pipeline
+    Stage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        position:
+          type: integer
+        color:
+          type: string
+          nullable: true
+        kind:
+          type: string
+          enum:
+          - open
+          - won
+          - lost
+      required:
+      - id
+      - name
+      - position
+      - kind
+    CustomFieldDef:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        label:
+          type: string
+        type:
+          type: string
+          enum:
+          - text
+          - number
+          - date
+          - select
+          - multiselect
+          - url
+          - boolean
+        options:
+          type: array
+          items:
+            type: string
+      required:
+      - key
+      - type
+    Pipeline:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectSlug:
+          type: string
+        name:
+          type: string
+        cardType:
+          type: string
+          enum:
+          - company
+          - contact
+          - deal
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stage'
+        customFields:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomFieldDef'
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - projectSlug
+      - name
+      - cardType
+      - stages
+      - customFields
+    UpsertPipeline:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        cardType:
+          type: string
+          enum:
+          - company
+          - contact
+          - deal
+        customFields:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomFieldDef'
+      required:
+      - name
+    ReplaceStages:
+      type: object
+      properties:
+        stages:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+                nullable: true
+              name:
+                type: string
+              color:
+                type: string
+                nullable: true
+              kind:
+                type: string
+                enum:
+                - open
+                - won
+                - lost
+            required:
+            - name
+            - kind
+        moveCardsFrom:
+          type: array
+          items:
+            type: object
+            properties:
+              stageId:
+                type: string
+                format: uuid
+              toStageId:
+                type: string
+                format: uuid
+      required:
+      - stages
+    Card:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        pipelineId:
+          type: string
+          format: uuid
+        stageId:
+          type: string
+          format: uuid
+        position:
+          type: number
+          description: Fractional index for ordering
+        title:
+          type: string
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        contactId:
+          type: string
+          format: uuid
+          nullable: true
+        ownerEmail:
+          type: string
+          nullable: true
+        valueCents:
+          type: integer
+          nullable: true
+        followUpAt:
+          type: string
+          format: date-time
+          nullable: true
+        customFields:
+          type: object
+          additionalProperties: true
+        connector:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/ConnectorStatus'
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: Optimistic concurrency token
+      required:
+      - id
+      - pipelineId
+      - stageId
+      - position
+      - title
+      - createdAt
+      - updatedAt
+      - version
+    CreateCard:
+      type: object
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        contactId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        stageId:
+          type: string
+          format: uuid
+        ownerEmail:
+          type: string
+        valueCents:
+          type: integer
+        followUpAt:
+          type: string
+          format: date-time
+        customFields:
+          type: object
+          additionalProperties: true
+      description: For company pipelines companyId is required; title defaults to the company name; fields pre-fill from leads.
+    UpdateCard:
+      type: object
+      properties:
+        title:
+          type: string
+        ownerEmail:
+          type: string
+          nullable: true
+        valueCents:
+          type: integer
+          nullable: true
+        followUpAt:
+          type: string
+          format: date-time
+          nullable: true
+        customFields:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+      required:
+      - version
+    MoveCard:
+      type: object
+      properties:
+        stageId:
+          type: string
+          format: uuid
+        beforeCardId:
+          type: string
+          format: uuid
+          nullable: true
+        afterCardId:
+          type: string
+          format: uuid
+          nullable: true
+        version:
+          type: integer
+      required:
+      - stageId
+      - version
+    Activity:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        cardId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - note
+          - call
+          - email
+          - meeting
+          - stage_change
+          - system
+          - sale
+        body:
+          type: string
+          nullable: true
+        actor:
+          type: string
+          nullable: true
+        data:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - cardId
+      - type
+      - createdAt
+    CreateActivity:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - note
+          - call
+          - email
+          - meeting
+        body:
+          type: string
+          maxLength: 10000
+      required:
+      - type
+      - body
+    CardTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        cardId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        done:
+          type: boolean
+        assigneeEmail:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - cardId
+      - title
+      - done
+      - createdAt
+    UpsertCardTask:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 300
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        done:
+          type: boolean
+        assigneeEmail:
+          type: string
+          nullable: true
+    ExportRequest:
+      type: object
+      properties:
+        resource:
+          type: string
+          enum:
+          - companies
+          - contacts
+          - cards
+          - sites
+          - search_hits
+        format:
+          type: string
+          enum:
+          - csv
+          - xlsx
+          - google_sheet
+        filters:
+          type: object
+          additionalProperties: true
+        projectSlug:
+          type: string
+        sheet:
+          type: object
+          properties:
+            spreadsheetId:
+              type: string
+              nullable: true
+            mode:
+              type: string
+              enum:
+              - new
+              - overwrite
+              - append
+            nightlySync:
+              type: boolean
+      required:
+      - resource
+      - format
+    ExportJob:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - completed
+          - failed
+        resource:
+          type: string
+        format:
+          type: string
+        rows:
+          type: integer
+          nullable: true
+        downloadUrl:
+          type: string
+          nullable: true
+        sheetUrl:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - status
+      - resource
+      - format
+      - createdAt
+    ImportJob:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - uploaded
+          - previewed
+          - committing
+          - completed
+          - failed
+        preset:
+          type: string
+          enum:
+          - generic
+          - sales_navigator
+        projectSlug:
+          type: string
+        rows:
+          type: integer
+        preview:
+          type: object
+          properties:
+            newCompanies:
+              type: integer
+            matchedCompanies:
+              type: integer
+            newContacts:
+              type: integer
+            duplicates:
+              type: integer
+            rejected:
+              type: integer
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              row:
+                type: integer
+              message:
+                type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - status
+      - preset
+      - rows
+      - createdAt
+    CommitImport:
+      type: object
+      properties:
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: CSV column → field
+        pipelineId:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - mapping
+    Capture:
+      type: object
+      properties:
+        projectSlug:
+          type: string
+        pipelineId:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        companyName:
+          type: string
+        contactName:
+          type: string
+        title:
+          type: string
+        emails:
+          type: array
+          items:
+            type: string
+        phones:
+          type: array
+          items:
+            type: string
+        address:
+          type: string
+        linkedinUrl:
+          type: string
+        note:
+          type: string
+      required:
+      - projectSlug
+      - url
+      description: Browser-extension capture. For linkedin.com URLs only typed fields are accepted (no page content).
+    ConnectorStatus:
+      type: object
+      properties:
+        projectSlug:
+          type: string
+        accountId:
+          type: string
+          nullable: true
+        accountStatus:
+          type: string
+          enum:
+          - not_checked
+          - not_found
+          - exists
+          - invited
+          - claimed
+        activeProducts:
+          type: array
+          items:
+            type: string
+        lastOrderAt:
+          type: string
+          format: date-time
+          nullable: true
+        checkoutLink:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/CheckoutLink'
+          nullable: true
+        checkedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - projectSlug
+      - accountStatus
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        priceCents:
+          type: integer
+        currency:
+          type: string
+        billingInterval:
+          type: string
+          enum:
+          - one_time
+          - month
+      required:
+      - id
+      - name
+      - kind
+      - priceCents
+      - currency
+      - billingInterval
+    CreateAccount:
+      type: object
+      properties:
+        contactId:
+          type: string
+          format: uuid
+        inviteOwner:
+          type: boolean
+      required:
+      - contactId
+    CreateCheckoutLink:
+      type: object
+      properties:
+        productId:
+          type: string
+        email:
+          type: string
+          format: email
+      required:
+      - productId
+    CheckoutLink:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        productId:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - open
+          - paid
+          - expired
+      required:
+      - url
+      - productId
+      - expiresAt
+      - status
+    WebhookAck:
+      type: object
+      properties:
+        received:
+          type: boolean
+      required:
+      - received
+    EnrichmentRequestResult:
+      type: object
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - disabled
+      required:
+      - requestId
+      - status
+    LocationListSummary:
+      type: object
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+      required:
+      - name
+      - count

@@ -1,0 +1,412 @@
+{
+  "title": "Lead Engine providers.yaml",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "search": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string"
+        },
+        "fallbacks": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "providers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "api_key_env": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "max_qps": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "monthly_budget_usd": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cost_per_credit_usd": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "enabled",
+              "api_key_env",
+              "max_qps",
+              "monthly_budget_usd",
+              "cost_per_credit_usd"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "default",
+        "providers"
+      ],
+      "additionalProperties": false
+    },
+    "discovery": {
+      "type": "object",
+      "properties": {
+        "listing_domains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}$"
+          }
+        },
+        "max_queries_per_run": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "schedules_enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "listing_domains",
+        "max_queries_per_run",
+        "schedules_enabled"
+      ],
+      "additionalProperties": false
+    },
+    "enrichment": {
+      "type": "object",
+      "properties": {
+        "providers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "api_key_env": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "credits_per_month": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "enabled",
+              "api_key_env",
+              "credits_per_month"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "email_verification": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "provider",
+            "enabled"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "providers",
+        "email_verification"
+      ],
+      "additionalProperties": false
+    },
+    "llm_extraction": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "anthropic"
+          ]
+        },
+        "model_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "api_key_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "max_pages_per_company": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "monthly_budget_usd": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "enabled",
+        "provider",
+        "model_env",
+        "api_key_env",
+        "max_pages_per_company",
+        "monthly_budget_usd"
+      ],
+      "additionalProperties": false
+    },
+    "outreach": {
+      "type": "object",
+      "properties": {
+        "mailchimp": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "api_key_env": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
+            "server_prefix_env": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
+            "opted_in_only": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "enabled",
+            "api_key_env",
+            "server_prefix_env",
+            "opted_in_only"
+          ],
+          "additionalProperties": false
+        },
+        "cold_email": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "sending_domain": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "provider",
+            "enabled",
+            "sending_domain"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "mailchimp",
+        "cold_email"
+      ],
+      "additionalProperties": false
+    },
+    "google": {
+      "type": "object",
+      "properties": {
+        "oauth_client_id_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "oauth_client_secret_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "sheets_service_account_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        }
+      },
+      "required": [
+        "oauth_client_id_env",
+        "oauth_client_secret_env",
+        "sheets_service_account_env"
+      ],
+      "additionalProperties": false
+    },
+    "auth": {
+      "type": "object",
+      "properties": {
+        "allowed_domains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}$"
+          }
+        },
+        "allowed_emails_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "super_admins_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "session_idle_hours": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 72
+        },
+        "session_absolute_days": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 30
+        }
+      },
+      "required": [
+        "allowed_domains",
+        "allowed_emails_env",
+        "super_admins_env",
+        "session_idle_hours",
+        "session_absolute_days"
+      ],
+      "additionalProperties": false
+    },
+    "crawler": {
+      "type": "object",
+      "properties": {
+        "respect_robots_txt": {
+          "type": "boolean",
+          "const": true
+        },
+        "user_agent": {
+          "type": "string",
+          "minLength": 10,
+          "format": "includes",
+          "pattern": "LeadEngineBot"
+        },
+        "per_domain_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "min_delay_ms": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 9007199254740991
+        },
+        "page_timeout_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000
+        },
+        "max_response_bytes": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 50000000
+        },
+        "render_js": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "never",
+            "always"
+          ]
+        },
+        "max_pages_per_site": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "recrawl_after_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365
+        },
+        "site_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "backoff_base_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "respect_robots_txt",
+        "user_agent",
+        "per_domain_concurrency",
+        "min_delay_ms",
+        "page_timeout_ms",
+        "max_response_bytes",
+        "render_js",
+        "max_pages_per_site",
+        "recrawl_after_days",
+        "site_concurrency",
+        "max_retries",
+        "backoff_base_ms"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "version",
+    "search",
+    "discovery",
+    "enrichment",
+    "llm_extraction",
+    "outreach",
+    "google",
+    "auth",
+    "crawler"
+  ],
+  "additionalProperties": false
+}

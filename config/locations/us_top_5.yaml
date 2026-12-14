@@ -1,0 +1,10 @@
+# Five largest US metros: a cheap list for test runs (6 queries x 5 metros = 30 searches).
+version: 1
+name: us_top_5
+country: US
+locations:
+  - New York, New York, United States
+  - Los Angeles, California, United States
+  - Chicago, Illinois, United States
+  - Dallas, Texas, United States
+  - Houston, Texas, United States

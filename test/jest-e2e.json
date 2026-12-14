@@ -1,17 +1,22 @@
 {
-  "moduleFileExtensions": [
-    "js",
-    "json",
-    "ts"
-  ],
-  "rootDir": ".",
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
   "testEnvironment": "node",
-  "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "tsconfig": "<rootDir>/test/tsconfig.json"
+      }
+    ]
   },
   "moduleNameMapper": {
-    "@app/logger": "<rootDir>/../libs/logger/src",
-    "@app/logger/(.*)": "<rootDir>/../libs/logger/src/$1"
-  }
+    "^@core/(.*)$": "<rootDir>/src/core/$1",
+    "^@domains/(.*)$": "<rootDir>/src/domains/$1",
+    "^@test/(.*)$": "<rootDir>/test/$1",
+    "^(\\.{1,2}/.*)\\.js$": "$1"
+  },
+  "setupFiles": ["<rootDir>/test/helpers/setup-env.ts"],
+  "testMatch": ["<rootDir>/test/e2e/**/*.e2e-spec.ts"],
+  "testTimeout": 30000
 }
