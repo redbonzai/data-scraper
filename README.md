@@ -6,7 +6,8 @@ Reusable lead discovery and sales-pipeline service. It searches the web for busi
 - API contract: [`docs/api/openapi.yaml`](./docs/api/openapi.yaml) · Architecture decisions: [`docs/architecture-decisions/`](./docs/architecture-decisions/)
 - Domain design (bounded contexts): [`docs/agent/analysis/domain-design.md`](./docs/agent/analysis/domain-design.md)
 - Configuration: [`config/README.md`](./config/README.md)
-- Demos: [Phase 1](./docs/demo/phase1-demo.md) · [Phase 2: Google sign-in setup](./docs/demo/phase2-demo.md) · [Phase 3: searching and crawling](./docs/demo/phase3-demo.md)
+- CI/CD, deploys and required secrets: [`docs/ci-cd.md`](./docs/ci-cd.md)
+- Demos: [Phase 1](./docs/demo/phase1-demo.md) · [Phase 2: Google sign-in setup](./docs/demo/phase2-demo.md) · [Phase 3: searching and crawling](./docs/demo/phase3-demo.md) · [Phase 4: extracted details and companies](./docs/demo/phase4-demo.md)
 - Pre-rebuild code (reference only): [`legacy/`](./legacy/)
 
 ## Quick start (Docker)
@@ -33,6 +34,7 @@ npm --prefix web install && npm run web:dev   # admin app on :5173 (proxies /api
 
 ```bash
 npm run search:run -- "Test run (5 metros)"   # needs the worker running; SEARCH_FAKE=true for a free offline run
+npm run extract:pages                         # read stored pages crawled before extraction existed (--force to redo all)
 ```
 
 ## Quality gates

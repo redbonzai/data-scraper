@@ -2,6 +2,7 @@ import { InjectQueue } from "@nestjs/bullmq";
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import type { Queue } from "bullmq";
 import { ProvidersConfigService } from "@core/config";
+import type { Tx } from "@core/database";
 import { NotFoundError } from "@core/error";
 import { StorageService } from "@core/storage";
 import { paginate, toPagination, type PaginatedResult } from "@core/types";
@@ -89,6 +90,17 @@ export class SitesService {
     if (!p) throw new NotFoundError("Page", id);
     const url = p.storageKey && this.storage.enabled ? await this.storage.signedGetUrl(p.storageKey) : null;
     return this.pageView(p, url);
+  }
+
+  /** Pages with their storage keys, for contexts that read the stored HTML (extraction). */
+  async pageSources(siteId: string): Promise<{ site: Site; pages: PageRecord[] }> {
+    const site = await this.get(siteId);
+    return { site, pages: await this.sites.allPages(siteId) };
+  }
+
+  /** Called by leads once the site's company is known. */
+  async linkCompany(siteId: string, companyId: string, tx?: Tx): Promise<void> {
+    await this.sites.linkCompany(siteId, companyId, tx);
   }
 
   private pageView(p: PageRecord, rawHtmlUrl: string | null): PageView {

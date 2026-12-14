@@ -5,3 +5,6 @@ export {
   SITE_BLOCKED,
   type SiteBlockedPayload,
 } from "./events/crawling.events.js";
+export { SitesService, type PageView } from "./services/sites.service.js";
+export type { PageRecord, Site } from "./domain/site.js";
+export type { PageType } from "./domain/pages.js";

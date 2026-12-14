@@ -1,0 +1,6 @@
+{ "context": { "url": "https://midlandsfulfilment.co.uk/contact", "pageType": "contact", "siteDomain": "midlandsfulfilment.co.uk" },
+  "emails": ["enquiries@midlandsfulfilment.co.uk"],
+  "emailRoles": { "enquiries@midlandsfulfilment.co.uk": "general" },
+  "phones": ["+441214960000", "+441214960001"],
+  "socials": ["https://x.com/MidlandsFulfil"],
+  "companyName": "Midlands Fulfilment Ltd" }

@@ -190,3 +190,95 @@ export interface Page {
   fetchedAt: string;
   rawHtmlUrl: string | null;
 }
+
+export type FindingKind = "company_name" | "description" | "email" | "phone" | "address" | "social" | "job_title" | "person" | "segment_hint";
+
+export interface Finding {
+  kind: FindingKind;
+  value: string;
+  data?: Record<string, unknown> | null;
+  confidence: number;
+  evidence: string;
+  method: string;
+  sources: { pageId: string; url: string; pageType: string }[];
+}
+
+export interface SiteFindings {
+  siteId: string;
+  domain: string;
+  pages: { pageId: string; url: string; pageType: string; status: "pending" | "done" | "skipped" | "failed"; reason: string | null; findingCount: number; extractedAt: string | null }[];
+  findings: Finding[];
+}
+
+export type Segment = "smb_employer" | "staffing_agency" | "enterprise" | "unknown";
+
+export interface Provenance {
+  pageId: string | null;
+  url: string | null;
+  source: string;
+  confidence: number;
+  evidence: string | null;
+  observedAt: string;
+}
+
+export interface CompanySummary {
+  id: string;
+  name: string;
+  domain: string | null;
+  segment: Segment;
+  country: string | null;
+  city: string | null;
+  region: string | null;
+  personalData: "full" | "generic_inboxes_only";
+  hasEmail: boolean;
+  hasPhone: boolean;
+  hiring: boolean;
+  pipelineStage: string | null;
+  projects: string[];
+  firstFoundAt: string;
+}
+
+export interface ContactPoint {
+  id: string;
+  type: "email" | "phone" | "linkedin" | "facebook" | "instagram" | "x" | "youtube" | "tiktok" | "website";
+  value: string;
+  role: string | null;
+  verified: boolean;
+  suppressed: boolean;
+  confidence: number;
+  contactId: string | null;
+  provenance: Provenance[];
+}
+
+export interface ContactSummary {
+  id: string;
+  companyId: string;
+  companyName: string;
+  name: string;
+  title: string | null;
+  country: string | null;
+  hasEmail: boolean;
+  hasPhone: boolean;
+  suppressed: boolean;
+}
+
+export interface Company extends CompanySummary {
+  description: string | null;
+  lastExtractedAt: string | null;
+  locations: { id: string; line1: string | null; line2: string | null; city: string | null; region: string | null; postalCode: string | null; country: string; isHq: boolean }[];
+  contactPoints: ContactPoint[];
+  hiringSignals: { id: string; roleTitle: string; pageId: string | null; url: string | null; firstSeenAt: string; lastSeenAt: string }[];
+  contacts: ContactSummary[];
+  sources: { kind: string; ref: string; at: string }[];
+}
+
+export type SuppressionKind = "email" | "phone" | "domain";
+
+export interface Suppression {
+  id: string;
+  kind: SuppressionKind;
+  value: string;
+  reason: string;
+  createdBy: string | null;
+  createdAt: string;
+}

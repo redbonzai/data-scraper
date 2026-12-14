@@ -5,8 +5,8 @@ import { CrawlingModule, CrawlingWorkerModule } from "@domains/crawling";
 import { DataExchangeModule } from "@domains/data-exchange";
 import { DiscoveryModule, DiscoveryWorkerModule } from "@domains/discovery";
 import { EnrichmentModule } from "@domains/enrichment";
-import { ExtractionModule } from "@domains/extraction";
-import { LeadsModule } from "@domains/leads";
+import { ExtractionModule, ExtractionWorkerModule } from "@domains/extraction";
+import { LeadsModule, LeadsWorkerModule } from "@domains/leads";
 import { PipelineModule } from "@domains/pipeline";
 import { ProjectsModule } from "@domains/projects";
 import { ReportingModule } from "@domains/reporting";
@@ -28,4 +28,9 @@ export const DOMAIN_MODULES = [
 ];
 
 /** Queue processors, schedulers and event handlers that only the worker runs. */
-export const WORKER_MODULES = [DiscoveryWorkerModule, CrawlingWorkerModule];
+export const WORKER_MODULES = [
+  DiscoveryWorkerModule,
+  CrawlingWorkerModule,
+  ExtractionWorkerModule,
+  LeadsWorkerModule,
+];

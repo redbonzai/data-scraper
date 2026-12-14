@@ -169,6 +169,19 @@ robots.txt first (redirects followed, unreachable = do not crawl), crawl delay, 
 Rule extractors; LLM extraction with evidence quotes; 50-page evaluation set in CI; Company/Contact aggregates with value objects, dedupe and merge; compliance region policy, suppression, retention.
 **Gate:** 200-company run at ≥ 90% precision on emails and phones; cost per company recorded.
 
+**4a (rules) — built 2026-12-14** (Decision 0012, `docs/demo/phase4-demo.md`)
+- [x] Rule extractors with evidence; evaluation set in CI (no false emails or phones)
+- [x] Extraction on `PageFetched`, re-extract endpoint, backfill CLI
+- [x] Companies, contact points, locations, hiring signals and people rebuilt per site (idempotent, advisory lock)
+- [x] Region policy applied at build time; suppression list with immediate re-flagging
+- [x] Admin app: extracted details on sites, Companies list and detail, Settings → Suppressions
+- [ ] Check on real crawled pages (owner: run `npm run extract:pages` after the live Serper run and spot-check 20 companies)
+
+**4b (LLM) — next**
+- [ ] LLM extraction with evidence quotes beside the rules (`ANTHROPIC_API_KEY`)
+- [ ] 50-page evaluation set from real crawls; ≥ 90% precision on emails and phones; cost per company recorded
+- [ ] Dedupe and merge of companies across domains; retention policy
+
 ## Phase 5 — Data UI, search and exports
 Reporting read model; dashboard, Searches, Sites, Companies, Contacts; global search (p95 < 300 ms on 100k companies); CSV/XLSX export.
 **Gate:** every dashboard number drills down; exports open cleanly in Sheets and Excel.

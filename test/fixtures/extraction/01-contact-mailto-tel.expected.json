@@ -1,0 +1,8 @@
+{ "context": { "url": "https://gulfcoastlogistics.com/contact-us", "pageType": "contact", "siteDomain": "gulfcoastlogistics.com" },
+  "emails": ["sales@gulfcoastlogistics.com", "hr@gulfcoastlogistics.com"],
+  "emailRoles": { "sales@gulfcoastlogistics.com": "sales", "hr@gulfcoastlogistics.com": "hiring" },
+  "phones": ["+17135550142", "+17135550143"],
+  "faxes": ["+17135550143"],
+  "socials": ["https://facebook.com/GulfCoastLogisticsTX", "https://linkedin.com/company/gulf-coast-logistics"],
+  "addresses": [{ "line1": "4820 Navigation Blvd", "line2": "Suite 200", "city": "Houston", "region": "TX", "postalCode": "77011" }],
+  "companyName": "Gulf Coast Logistics" }

@@ -65,6 +65,7 @@ describe("sites", () => {
       "/v1/me": meResponse(),
       "/v1/pages/pg1": { status: 200, body: page({ rawHtmlUrl: "https://r2.test/pages/h.html?sig" }) },
       "/v1/pages/pg2": { status: 200, body: page({ id: "pg2", rawHtmlUrl: null }) },
+      "/v1/sites/s1/findings": { status: 200, body: { siteId: "s1", domain: "acme-logistics.com", pages: [], findings: [] } },
       "/v1/sites/s1/pages": { status: 200, body: { data: [page(), page({ id: "pg2", pageType: "home", title: null, url: "https://acme-logistics.com/", rendered: true, bytes: 3 * 1024 * 1024 })], meta: meta(2) } },
       "/v1/sites/s1": { status: 200, body: site({ robotsDecision: "partially_disallowed", crawlDelaySeconds: 5, lastError: "Skipped team: HTTP 404" }) },
     });
@@ -86,8 +87,10 @@ describe("sites", () => {
     mockApi({
       "/v1/me": meResponse(),
       "/v1/pages/pg1": { status: 500, body: { error: { code: "X", message: "Storage unavailable" } } },
+      "/v1/sites/s1/findings": { status: 200, body: { siteId: "s1", domain: "acme-logistics.com", pages: [], findings: [] } },
       "/v1/sites/s1/pages": { status: 200, body: { data: [page()], meta: meta(1) } },
       "/v1/sites/s1": { status: 200, body: site({ projects: [], lastCrawledAt: null }) },
+      "/v1/sites/s3/findings": { status: 200, body: { siteId: "s3", domain: "acme-logistics.com", pages: [], findings: [] } },
       "/v1/sites/s3/pages": { status: 200, body: { data: [], meta: meta(0) } },
       "/v1/sites/s3": { status: 200, body: site({ id: "s3", status: "blocked", blockedReason: "robots.txt disallows crawling the site" }) },
       "/v1/sites/zz": { status: 404, body: { error: { code: "NOT_FOUND", message: "Site not found: zz" } } },

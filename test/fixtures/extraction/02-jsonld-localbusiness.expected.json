@@ -1,0 +1,7 @@
+{ "context": { "url": "https://phoenixpallet.com/", "pageType": "home", "siteDomain": "phoenixpallet.com" },
+  "emails": ["info@phoenixpallet.com", "hello@webagency-example.com"],
+  "lowConfidenceEmails": ["hello@webagency-example.com"],
+  "phones": ["+16025550177"],
+  "socials": ["https://instagram.com/phoenixpallet", "https://x.com/phxpallet", "https://youtube.com/@phoenixpallet"],
+  "addresses": [{ "line1": "2150 W Buckeye Rd", "city": "Phoenix", "region": "AZ", "postalCode": "85009" }],
+  "companyName": "Phoenix Pallet & Warehouse Co." }

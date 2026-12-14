@@ -36,6 +36,8 @@ tags:
   description: Search profiles, runs and hits (discovery)
 - name: Crawling
   description: Sites and fetched pages (crawling)
+- name: Extraction
+  description: Findings with evidence from fetched pages
 - name: Leads
   description: Companies, contacts and global search (leads)
 - name: Compliance
@@ -949,6 +951,62 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/sites/{id}/findings:
+    get:
+      tags:
+      - Extraction
+      operationId: getSiteFindings
+      x-implemented: true
+      summary: What was extracted from a site
+      description: Rule-based findings from every stored page, merged, with evidence and the pages they came from.
+      x-phase: 4
+      x-context: extraction
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteFindings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sites/{id}/extract:
+    post:
+      tags:
+      - Extraction
+      operationId: extractSite
+      x-implemented: true
+      summary: Re-extract a site
+      description: Reads the stored HTML of every page again (no fetching) and refreshes the company built from it.
+      x-phase: 4
+      x-context: extraction
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteFindings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/pages/{id}:
     get:
       tags:
@@ -981,8 +1039,9 @@ paths:
       tags:
       - Leads
       operationId: listCompanies
+      x-implemented: true
       summary: Search and filter companies
-      x-phase: 5
+      x-phase: 4
       x-context: leads
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -1110,8 +1169,9 @@ paths:
       tags:
       - Leads
       operationId: getCompany
+      x-implemented: true
       summary: Company detail with provenance
-      x-phase: 5
+      x-phase: 4
       x-context: leads
       parameters:
       - name: id
@@ -1203,8 +1263,9 @@ paths:
       tags:
       - Leads
       operationId: listCompanyContacts
+      x-implemented: true
       summary: Contacts at a company
-      x-phase: 5
+      x-phase: 4
       x-context: leads
       parameters:
       - name: id
@@ -1267,8 +1328,9 @@ paths:
       tags:
       - Leads
       operationId: listContacts
+      x-implemented: true
       summary: Search and filter contacts
-      x-phase: 5
+      x-phase: 4
       x-context: leads
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -1357,8 +1419,9 @@ paths:
       tags:
       - Leads
       operationId: getContact
+      x-implemented: true
       summary: Contact detail
-      x-phase: 5
+      x-phase: 4
       x-context: leads
       parameters:
       - name: id
@@ -1438,6 +1501,7 @@ paths:
       tags:
       - Compliance
       operationId: listSuppressions
+      x-implemented: true
       summary: Suppression list
       x-phase: 4
       x-context: compliance
@@ -1477,6 +1541,7 @@ paths:
       tags:
       - Compliance
       operationId: createSuppression
+      x-implemented: true
       summary: Suppress an email, phone or domain
       x-phase: 4
       x-context: compliance
@@ -3310,6 +3375,7 @@ components:
           - instagram
           - x
           - youtube
+          - tiktok
           - website
         value:
           type: string
@@ -3325,6 +3391,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Provenance'
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        contactId:
+          type: string
+          format: uuid
+          nullable: true
       required:
       - id
       - type
@@ -3385,6 +3459,9 @@ components:
         lastSeenAt:
           type: string
           format: date-time
+        url:
+          type: string
+          nullable: true
       required:
       - id
       - roleTitle
@@ -3430,6 +3507,16 @@ components:
         firstFoundAt:
           type: string
           format: date-time
+        personalData:
+          type: string
+          enum:
+          - full
+          - generic_inboxes_only
+          description: What may be kept about people here (Decision 0006)
+        projects:
+          type: array
+          items:
+            type: string
       required:
       - id
       - name
@@ -3568,6 +3655,10 @@ components:
         hasEmail:
           type: boolean
         hasPhone:
+          type: boolean
+        companyName:
+          type: string
+        suppressed:
           type: boolean
       required:
       - id
@@ -4470,3 +4561,120 @@ components:
       required:
       - name
       - count
+    Finding:
+      type: object
+      description: One value found on a site, merged across its pages. Every finding keeps the text it was read from.
+      properties:
+        kind:
+          type: string
+          enum:
+          - company_name
+          - description
+          - email
+          - phone
+          - address
+          - social
+          - job_title
+          - person
+          - segment_hint
+        value:
+          type: string
+          description: 'Normalised: lower-case email, E.164 phone, canonical profile URL, address key'
+        data:
+          type: object
+          additionalProperties: true
+          nullable: true
+          description: Kind-specific details (email role, fax flag, address parts, person name and title)
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        evidence:
+          type: string
+          maxLength: 200
+        method:
+          type: string
+          enum:
+          - jsonld
+          - microdata
+          - mailto
+          - tel
+          - anchor
+          - meta
+          - title
+          - text
+          - domain
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              pageId:
+                type: string
+                format: uuid
+              url:
+                type: string
+              pageType:
+                type: string
+            required:
+            - pageId
+            - url
+            - pageType
+      required:
+      - kind
+      - value
+      - confidence
+      - evidence
+      - method
+      - sources
+    SiteFindings:
+      type: object
+      properties:
+        siteId:
+          type: string
+          format: uuid
+        domain:
+          type: string
+        pages:
+          type: array
+          items:
+            type: object
+            properties:
+              pageId:
+                type: string
+                format: uuid
+              url:
+                type: string
+              pageType:
+                type: string
+              status:
+                type: string
+                enum:
+                - pending
+                - done
+                - skipped
+                - failed
+              reason:
+                type: string
+                nullable: true
+              findingCount:
+                type: integer
+              extractedAt:
+                type: string
+                format: date-time
+                nullable: true
+            required:
+            - pageId
+            - url
+            - pageType
+            - status
+            - findingCount
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+      required:
+      - siteId
+      - domain
+      - pages
+      - findings

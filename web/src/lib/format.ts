@@ -24,3 +24,25 @@ export function describeLocations(source: string, count: number): string {
   const list = source.startsWith("metro_list:") ? source.slice("metro_list:".length) : null;
   return list ? `${count} (${list})` : `${count} (custom)`;
 }
+
+export function formatPercent(n: number): string {
+  return `${Math.round(n * 100)}%`;
+}
+
+/** "+17135550142" → "+1 713 555 0142"; other countries keep E.164 with a space after the country code. */
+export function formatPhone(e164: string): string {
+  const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
+}
+
+export function formatAddress(a: { line1: string | null; line2?: string | null; city: string | null; region: string | null; postalCode: string | null; country: string | null }): string {
+  const cityLine = [a.city, [a.region, a.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return [a.line1, a.line2, cityLine, a.country].filter(Boolean).join(", ");
+}
+
+export const SEGMENT_LABELS: Record<string, string> = {
+  smb_employer: "SMB employer",
+  staffing_agency: "Staffing agency",
+  enterprise: "Enterprise",
+  unknown: "Unknown",
+};
