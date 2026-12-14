@@ -34,9 +34,9 @@
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/typeorm": "^11.0.0",
-    "axios": "^1.7.9",
+    "axios": "^1.20.0",
     "cheerio": "^1.0.0",
-    "joi": "^17.13.3",
+    "joi": "^17.13.9",
     "nestjs-pino": "^4.3.0",
     "newrelic": "^12.13.0",
     "pg": "^8.13.1",
@@ -45,7 +45,7 @@
     "puppeteer": "^24.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "typeorm": "^0.3.20"
+    "typeorm": "^0.3.31"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
