@@ -23,6 +23,3 @@ db_data/
 
 # temporary sync archives from Claude
 .le-sync-*.tgz
-
-# Redis snapshots
-dump.rdb
