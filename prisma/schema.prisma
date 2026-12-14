@@ -388,9 +388,236 @@ model Page {
   storageKey  String?  @map("storage_key")
   fetchedAt   DateTime @map("fetched_at") @db.Timestamptz(3)
 
-  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  site        Site             @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  extractions PageExtraction[]
 
   @@unique([siteId, url])
   @@index([contentHash])
   @@map("pages")
+}
+
+// ── Phase 4: extraction ─────────────────────────────────────────────────────
+
+enum ExtractionStatus {
+  done
+  skipped
+  failed
+
+  @@map("extraction_status")
+}
+
+/// Findings from one page by one method (rules now, llm later). Re-running replaces the row.
+model PageExtraction {
+  id               String           @id @default(uuid()) @db.Uuid
+  pageId           String           @map("page_id") @db.Uuid
+  siteId           String           @map("site_id") @db.Uuid
+  method           String
+  extractorVersion String           @map("extractor_version")
+  /// Content hash of the page that was read, so unchanged pages are not re-extracted.
+  contentHash      String           @map("content_hash")
+  status           ExtractionStatus
+  reason           String?
+  /// Finding[]: kind, value, data, confidence, evidence, method.
+  findings         Json             @default("[]")
+  findingCount     Int              @default(0) @map("finding_count")
+  extractedAt      DateTime         @map("extracted_at") @db.Timestamptz(3)
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, method])
+  @@index([siteId])
+  @@map("page_extractions")
+}
+
+// ── Phase 4: compliance ─────────────────────────────────────────────────────
+
+enum SuppressionKind {
+  email
+  phone
+  domain
+
+  @@map("suppression_kind")
+}
+
+/// Never contact: an email, a phone number (E.164) or a whole domain. Values are stored normalised.
+model Suppression {
+  id        String          @id @default(uuid()) @db.Uuid
+  kind      SuppressionKind
+  value     String
+  reason    String
+  createdBy String?         @map("created_by")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([kind, value])
+  @@map("suppressions")
+}
+
+// ── Phase 4: leads ──────────────────────────────────────────────────────────
+
+enum CompanySegment {
+  smb_employer
+  staffing_agency
+  enterprise
+  unknown
+
+  @@map("company_segment")
+}
+
+/// What may be kept about people at this company (Decision 0006): everything, or generic inboxes only.
+enum PersonalDataPolicy {
+  full
+  generic_inboxes_only
+
+  @@map("personal_data_policy")
+}
+
+enum ContactPointType {
+  email
+  phone
+  linkedin
+  facebook
+  instagram
+  x
+  youtube
+  tiktok
+  website
+
+  @@map("contact_point_type")
+}
+
+enum LeadSource {
+  scrape
+  llm
+  csv
+  extension
+  manual
+  enrichment
+
+  @@map("lead_source")
+}
+
+model Company {
+  id              String             @id @default(uuid()) @db.Uuid
+  name            String
+  /// Registrable domain; null for companies entered without a website.
+  domain          String?            @unique
+  segment         CompanySegment     @default(unknown)
+  description     String?
+  country         String?
+  city            String?
+  /// Compliance region code (US, CA, MX, LATAM, EU, UK) or null when unknown.
+  region          String?
+  personalData    PersonalDataPolicy @default(generic_inboxes_only) @map("personal_data")
+  firstFoundAt    DateTime           @map("first_found_at") @db.Timestamptz(3)
+  lastExtractedAt DateTime?          @map("last_extracted_at") @db.Timestamptz(3)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  projects      CompanyProject[]
+  contactPoints CompanyContactPoint[]
+  locations     CompanyLocation[]
+  hiringSignals HiringSignal[]
+  contacts      Contact[]
+
+  @@index([country])
+  @@index([firstFoundAt])
+  @@map("companies")
+}
+
+model CompanyProject {
+  companyId   String   @map("company_id") @db.Uuid
+  projectSlug String   @map("project_slug")
+  addedAt     DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, projectSlug])
+  @@index([projectSlug])
+  @@map("company_projects")
+}
+
+model CompanyContactPoint {
+  id         String           @id @default(uuid()) @db.Uuid
+  companyId  String           @map("company_id") @db.Uuid
+  /// Set when the point belongs to one person (jane.smith@…).
+  contactId  String?          @map("contact_id") @db.Uuid
+  type       ContactPointType
+  /// Normalised: lower-case email, E.164 phone, canonical profile URL.
+  value      String
+  role       String?
+  verified   Boolean          @default(false)
+  suppressed Boolean          @default(false)
+  confidence Float
+  source     LeadSource
+  /// Provenance[]: pageId, url, source, confidence, evidence, observedAt.
+  provenance Json             @default("[]")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, type, value])
+  @@index([type, value])
+  @@map("company_contact_points")
+}
+
+model CompanyLocation {
+  id         String     @id @default(uuid()) @db.Uuid
+  companyId  String     @map("company_id") @db.Uuid
+  /// Normalised address, so the same place found twice is one row.
+  key        String
+  line1      String?
+  line2      String?
+  city       String?
+  region     String?
+  postalCode String?    @map("postal_code")
+  country    String
+  isHq       Boolean    @default(false) @map("is_hq")
+  source     LeadSource
+  provenance Json       @default("[]")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, key])
+  @@map("company_locations")
+}
+
+model HiringSignal {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  roleTitle   String   @map("role_title")
+  pageId      String?  @map("page_id") @db.Uuid
+  url         String?
+  firstSeenAt DateTime @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime @map("last_seen_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, roleTitle])
+  @@map("hiring_signals")
+}
+
+model Contact {
+  id                String     @id @default(uuid()) @db.Uuid
+  companyId         String     @map("company_id") @db.Uuid
+  name              String
+  title             String?
+  country           String?
+  linkedinUrl       String?    @map("linkedin_url")
+  source            LeadSource
+  lawfulBasis       String     @default("legitimate_interest") @map("lawful_basis")
+  /// Mailchimp only ever receives opted_in contacts.
+  marketingEmail    String     @default("none") @map("marketing_email")
+  consentRecordedAt DateTime?  @map("consent_recorded_at") @db.Timestamptz(3)
+  suppressed        Boolean    @default(false)
+  provenance        Json       @default("[]")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactPoints CompanyContactPoint[]
+
+  @@unique([companyId, name])
+  @@map("contacts")
 }

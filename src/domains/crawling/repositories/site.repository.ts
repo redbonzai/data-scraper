@@ -36,6 +36,9 @@ export abstract class SiteRepository {
     take: number,
   ): Promise<{ rows: PageRecord[]; total: number }>;
   abstract findPage(id: string): Promise<PageRecord | null>;
+  /** Every page of a site, oldest first (a site has at most crawler.max_pages_per_site pages). */
+  abstract allPages(siteId: string): Promise<PageRecord[]>;
+  abstract linkCompany(siteId: string, companyId: string, tx?: Tx): Promise<void>;
   abstract listIdsToResume(): Promise<string[]>;
   abstract markCrawling(id: string): Promise<void>;
   abstract setRobots(id: string, decision: RobotsDecision, crawlDelaySeconds: number | null): Promise<void>;

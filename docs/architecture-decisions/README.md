@@ -15,5 +15,6 @@ Each file records one significant design choice: the context, what was decided, 
 | [0009](./0009-environments-local-ci-production.md) | Environments: local, CI, production | Accepted |
 | [0010](./0010-admin-app-spa-behind-same-origin-rewrite.md) | Admin app as a TanStack Router single-page app behind a same-origin rewrite | Accepted |
 | [0011](./0011-planned-resumable-search-runs.md) | Planned, resumable search runs with a budget stop | Accepted |
+| [0012](./0012-rule-extraction-and-rebuildable-companies.md) | Rule-based extraction first; companies rebuilt from findings | Accepted |
 
 New decisions: copy the format of an existing one, number sequentially, never edit an accepted decision record's decision (supersede it with a new decision record).

@@ -1,0 +1,9 @@
+{ "context": { "url": "https://keystonedistribution.com/locations", "pageType": "locations", "siteDomain": "keystonedistribution.com" },
+  "emails": ["info@keystonedistribution.com"],
+  "phones": ["+16105550110", "+17175550120", "+17175550121"],
+  "faxes": ["+17175550121"],
+  "socials": [],
+  "people": ["https://linkedin.com/in/john-keystone-ceo"],
+  "addresses": [
+    { "line1": "7355 Industrial Blvd", "city": "Allentown", "region": "PA", "postalCode": "18106" },
+    { "line1": "900 Elmerton Ave", "city": "Harrisburg", "region": "PA", "postalCode": "17110" } ] }

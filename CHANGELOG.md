@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Phase 4a — Extraction, leads and compliance (2026-12-14)
+- Rule-based extraction from stored pages (Decision 0012): JSON-LD and microdata, mailto/tel links, emails (including "name [at] domain [dot] com"), phones in E.164 (fax marked), US street addresses, social profiles, company name and description, open roles, staffing-agency hints. Every finding keeps its evidence, method, confidence and source pages.
+- Extraction runs in the worker on `PageFetched` and emits `FindingsExtracted`; unchanged pages are not re-read. `GET /v1/sites/{id}/findings`, `POST /v1/sites/{id}/extract`, `npm run extract:pages` backfill.
+- Evaluation set of 8 real page shapes in CI: fails on any false email or phone.
+- Leads: companies with contact points, locations, hiring signals and people, rebuilt per site (idempotent, serialised per domain). `GET /v1/companies`, `/v1/companies/{id}`, `/v1/companies/{id}/contacts`, `/v1/contacts`, `/v1/contacts/{id}`.
+- Compliance: region policy applied when companies are built (EU/UK and unknown countries keep generic inboxes only, Decision 0006); suppression list (`GET/POST /v1/suppressions`, audited) that re-flags existing contact points immediately.
+- Admin app: *Extracted details* on each site with evidence and Re-extract; Companies list (filters) and detail; Settings → Suppressions.
+- 305 unit (98.7% statements, 94% branches), 25 integration, 34 E2E, 58 web tests.
+
+### CI/CD (2026-12-14)
+- API CI and Frontend CI split into parallel jobs (format, lint, types, boundaries/spec/config, unit, integration, e2e + contract, Docker; web lint, types, tests, build) with cached node_modules and one required result check each.
+- Manual production deploys: Railway (green-CI gate, Prisma migrations from Actions, api + worker, health check) and Vercel (green-CI gate, `/api` rewrite to Railway, smoke check).
+- Semantic release, OpenAPI publishing to SwaggerHub, 15-minute production health check with incident issues, PR failure digest.
+- Latest action majors (checkout v7, setup-node v7, cache v6, upload-artifact v7, github-script v9, buildx v4, build-push v7); `.nvmrc` = 24. See `docs/ci-cd.md`.
+
 ### Phase 3 — Discovery and crawling (2026-12-13)
 - Search profiles from project YAML (mirrored, toggle-only in the app) or created in the app; queries × named location lists (`config/locations/us_top_100.yaml`, `us_top_5.yaml`) or custom locations.
 - Search runs: planned per (query × location), resumable after restarts, freshness skip, per-provider monthly budget stop, retry + fallback (Serper → SerpApi → Brave), cost recorded per call (Decision 0011). Offline fake provider for development (`SEARCH_FAKE=true`, refused in production).

@@ -108,6 +108,15 @@ export class PrismaSiteRepository extends SiteRepository {
     return r ? toPage(r) : null;
   }
 
+  async allPages(siteId: string): Promise<PageRecord[]> {
+    const rows = await this.prisma.page.findMany({ where: { siteId }, orderBy: [{ fetchedAt: "asc" }] });
+    return rows.map(toPage);
+  }
+
+  async linkCompany(siteId: string, companyId: string, tx?: Tx): Promise<void> {
+    await (tx ?? this.prisma).site.update({ where: { id: siteId }, data: { companyId } });
+  }
+
   async listIdsToResume(): Promise<string[]> {
     const rows = await this.prisma.site.findMany({
       where: { status: { in: ["pending", "crawling"] } },

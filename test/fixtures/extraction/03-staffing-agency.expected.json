@@ -1,0 +1,8 @@
+{ "context": { "url": "https://lonestarworkforce.com/", "pageType": "home", "siteDomain": "lonestarworkforce.com" },
+  "emails": ["maria.gonzalez@lonestarworkforce.com", "recruiting@lonestarworkforce.com"],
+  "emailRoles": { "recruiting@lonestarworkforce.com": "hiring" },
+  "personNames": { "maria.gonzalez@lonestarworkforce.com": "Maria Gonzalez" },
+  "phones": ["+12145550191"],
+  "socials": [],
+  "segment": "staffing_agency",
+  "companyName": "Lone Star Workforce" }

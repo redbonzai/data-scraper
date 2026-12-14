@@ -1,19 +1,119 @@
-name: CI
+# API CI: every check runs as its own job in parallel after one dependency-cache job, so a run takes
+# about as long as the slowest check (end-to-end tests), not the sum of all of them.
+# "API CI result" is the single check to require in branch protection; it passes when every job passed
+# or was skipped because the pull request didn't touch the API.
+name: API CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: {}
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: api-ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
+env:
+  NODE_ENV: test
+  CONFIG_DIR: ./config
+
 jobs:
-  api:
-    name: API (lint, types, boundaries, contract, tests)
+  changes:
+    name: Detect API changes
     runs-on: ubuntu-latest
-    services:
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        run: |
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then echo "api=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")"
+          pattern='^(src/|test/|prisma/|config/|docs/api/|scripts/|docker/|package(-lock)?\.json$|tsconfig|nest-cli\.json$|prisma\.config\.ts$|eslint\.config\.mjs$|\.dependency-cruiser\.cjs$|\.prettier|Dockerfile$|\.dockerignore$|\.nvmrc$|redocly\.yaml$|\.github/(workflows/ci\.yml|actions/setup-api/))'
+          if grep -qE "$pattern" <<<"$files"; then echo "api=true" >> "$GITHUB_OUTPUT"; else echo "api=false" >> "$GITHUB_OUTPUT"; fi
+
+  deps:
+    name: Install dependencies
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+
+  format:
+    name: Format
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      - run: npm run format:check
+
+  lint:
+    name: Lint
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      - run: npm run lint
+
+  types:
+    name: Type check
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      - run: npm run type-check
+
+  boundaries:
+    name: Module boundaries, API spec, config
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      - run: npm run depcruise
+      - run: npm run api:validate
+      - run: npm run config:check
+
+  unit:
+    name: Unit tests (coverage ≥ 90%)
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      - run: npm run test:cov -- --ci
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-api-unit
+          path: coverage/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  integration:
+    name: Integration tests
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: &db-services
       postgres:
         image: postgres:16-alpine
         env:
@@ -28,63 +128,57 @@ jobs:
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      NODE_ENV: test
+    env: &db-env
       DATABASE_URL: postgresql://lead_engine:lead_engine@localhost:5432/lead_engine_test
       TEST_DATABASE_URL: postgresql://lead_engine:lead_engine@localhost:5432/lead_engine_test
       REDIS_URL: redis://localhost:6379
-      CONFIG_DIR: ./config
+      NODE_OPTIONS: --experimental-vm-modules
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run type-check
-      - run: npm run depcruise
-      - run: npm run api:validate
-      - run: npm run config:check
-      - run: npm run test:cov
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
       - run: npx prisma migrate deploy
-      - run: npx jest --config ./test/jest-integration.json --runInBand --forceExit
-        env:
-          NODE_OPTIONS: --experimental-vm-modules
-      - run: npx jest --config ./test/jest-e2e.json --runInBand --forceExit
-        env:
-          NODE_OPTIONS: --experimental-vm-modules
+      - run: npx jest --config ./test/jest-integration.json --runInBand --forceExit --ci
 
-  web:
-    name: Admin app (lint, types, tests, build)
+  e2e:
+    name: End-to-end + API contract
+    needs: deps
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
+    timeout-minutes: 15
+    services: *db-services
+    env: *db-env
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run type-check
-      - run: npm test
-      - run: npm run build
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-api
+      - run: npx prisma migrate deploy
+      - run: npx jest --config ./test/jest-e2e.json --runInBand --forceExit --ci
 
   docker:
     name: Docker image builds
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
         with:
           context: .
           push: false
           tags: lead-engine:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  result:
+    name: API CI result
+    needs: [changes, deps, format, lint, types, boundaries, unit, integration, e2e, docker]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All jobs passed or were skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")' >/dev/null

@@ -12,6 +12,7 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api-client";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import type { Page, Paginated, Site } from "@/lib/types";
+import { SiteFindingsCard } from "./site-findings";
 
 export function SiteDetailPage({ id }: { id: string }) {
   const site = useQuery({
@@ -56,7 +57,7 @@ export function SiteDetailPage({ id }: { id: string }) {
       </div>
       <Card>
         <CardContent className="py-5">
-          <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
             <div>
               <dt className="text-slate-500">robots.txt</dt>
               <dd>
@@ -76,6 +77,18 @@ export function SiteDetailPage({ id }: { id: string }) {
               <dt className="text-slate-500">Found for</dt>
               <dd>{s.projects.join(", ") || "—"}</dd>
             </div>
+            <div>
+              <dt className="text-slate-500">Company</dt>
+              <dd>
+                {s.companyId ? (
+                  <Link to="/companies/$id" params={{ id: s.companyId }} className="text-brand-700 hover:underline">
+                    Open company
+                  </Link>
+                ) : (
+                  "Not built yet"
+                )}
+              </dd>
+            </div>
           </dl>
           {s.blockedReason || s.lastError ? (
             <p role="status" className="mt-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
@@ -84,6 +97,7 @@ export function SiteDetailPage({ id }: { id: string }) {
           ) : null}
         </CardContent>
       </Card>
+      <SiteFindingsCard siteId={s.id} />
       <Card>
         <CardHeader>
           <CardTitle>Fetched pages</CardTitle>

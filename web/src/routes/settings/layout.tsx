@@ -4,6 +4,7 @@ import { useMe } from "@/lib/auth";
 const TABS = [
   { to: "/settings/projects", label: "Projects", superAdmin: false },
   { to: "/settings/providers", label: "Providers", superAdmin: false },
+  { to: "/settings/suppressions", label: "Suppressions", superAdmin: false },
   { to: "/settings/access", label: "Access", superAdmin: true },
   { to: "/settings/audit", label: "Audit log", superAdmin: true },
 ] as const;
