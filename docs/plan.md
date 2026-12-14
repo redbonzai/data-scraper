@@ -171,7 +171,7 @@ Rule extractors; LLM extraction with evidence quotes; 50-page evaluation set in 
 
 **4a (rules) — built 2026-12-14** (Decision 0012, `docs/demo/phase4-demo.md`)
 - [x] Rule extractors with evidence; evaluation set in CI (no false emails or phones)
-- [x] Extraction on `PageFetched`, re-extract endpoint, backfill CLI
+- [x] Extraction on `PageFetched`, re-extract endpoint, backfill CLI, Backfill button (re-crawl + read known sites without searching)
 - [x] Companies, contact points, locations, hiring signals and people rebuilt per site (idempotent, advisory lock)
 - [x] Region policy applied at build time; suppression list with immediate re-flagging
 - [x] Admin app: extracted details on sites, Companies list and detail, Settings → Suppressions

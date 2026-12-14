@@ -26,3 +26,8 @@ db_data/
 
 # Redis snapshots
 dump.rdb
+
+# Claude sync scratch files
+/.le-*
+/.lead-engine-*
+/.write-test

@@ -17,6 +17,7 @@ describe("needsExtraction", () => {
     [null, true],
     [done, false],
     [{ ...done, status: "failed" as const }, true],
+    [{ ...done, status: "skipped" as const }, true],
     [{ ...done, contentHash: "other" }, true],
     [{ ...done, extractorVersion: "rules-0" }, true],
   ])("%j → %s", (existing, expected) => expect(needsExtraction(existing, "h", "rules-1")).toBe(expected));
