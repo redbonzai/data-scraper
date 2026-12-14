@@ -6,6 +6,9 @@ process.env.NODE_ENV = "test"; // set before .env so dotenv cannot override it (
 process.env.LOG_LEVEL = process.env.LOG_LEVEL ?? "silent";
 config({ path: resolve(__dirname, "../../.env"), quiet: true });
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+// Unit tests never connect, but modules that load the config validate the environment on import. A placeholder
+// keeps them independent of .env and of the CI job's variables (integration and E2E set a real test database).
+process.env.DATABASE_URL ??= "postgresql://unit:unit@127.0.0.1:1/unit_tests_never_connect";
 process.env.QUEUE_PREFIX = "le-test";
 // Offline search provider; no paid API calls from tests.
 process.env.SEARCH_FAKE = "true";
