@@ -1,0 +1,46 @@
+import type { Tx } from "@core/database";
+import type { RobotsDecision } from "@core/fetch";
+import type { PageType } from "../domain/pages.js";
+import type { PageRecord, Site, SiteStatus } from "../domain/site.js";
+
+export interface SiteFilter {
+  q?: string;
+  status?: SiteStatus;
+  robotsDecision?: RobotsDecision;
+  projectSlug?: string;
+}
+
+export interface NewPage {
+  url: string;
+  pageType: PageType;
+  httpStatus: number;
+  contentHash: string;
+  bytes: number;
+  title: string | null;
+  rendered: boolean;
+  storageKey: string | null;
+  fetchedAt: Date;
+}
+
+export abstract class SiteRepository {
+  /** Creates the site if new and records which hit pointed at it. */
+  abstract upsertFromHit(
+    input: { domain: string; projectSlug: string; hitId: string; url: string },
+    tx?: Tx,
+  ): Promise<Site>;
+  abstract findById(id: string): Promise<Site | null>;
+  abstract list(filter: SiteFilter, skip: number, take: number): Promise<{ rows: Site[]; total: number }>;
+  abstract listPages(
+    siteId: string,
+    skip: number,
+    take: number,
+  ): Promise<{ rows: PageRecord[]; total: number }>;
+  abstract findPage(id: string): Promise<PageRecord | null>;
+  abstract listIdsToResume(): Promise<string[]>;
+  abstract markCrawling(id: string): Promise<void>;
+  abstract setRobots(id: string, decision: RobotsDecision, crawlDelaySeconds: number | null): Promise<void>;
+  abstract markBlocked(id: string, reason: string, at: Date, tx?: Tx): Promise<void>;
+  abstract markError(id: string, error: string, at: Date): Promise<void>;
+  abstract markDone(id: string, at: Date, note: string | null): Promise<void>;
+  abstract savePage(siteId: string, page: NewPage, tx: Tx): Promise<PageRecord>;
+}

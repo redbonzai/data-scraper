@@ -1,0 +1,99 @@
+# Manual production deploy of the API and worker to Railway.
+# Order: API CI must be green on this commit → database migrations from GitHub Actions → API → worker → health check.
+#
+# Secrets: RAILWAY_TOKEN (Railway project token, production environment), PRODUCTION_DATABASE_URL.
+# Variables: RAILWAY_API_URL (https://<api>.up.railway.app), optional RAILWAY_API_SERVICE / RAILWAY_WORKER_SERVICE
+# (default "api" / "worker"). On Railway set RUN_MIGRATIONS=false on both services: migrations run here.
+name: Deploy API (Railway)
+
+on:
+  workflow_dispatch:
+    inputs:
+      services:
+        description: What to deploy
+        type: choice
+        options: [api and worker, api only, worker only]
+        default: api and worker
+      allow_red_ci:
+        description: Deploy even if API CI is not green on this commit (emergency only)
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-api-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  API_SERVICE: ${{ vars.RAILWAY_API_SERVICE || 'api' }}
+  WORKER_SERVICE: ${{ vars.RAILWAY_WORKER_SERVICE || 'worker' }}
+
+jobs:
+  deploy:
+    name: Migrate and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: ${{ vars.RAILWAY_API_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check required secrets and variables
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          RAILWAY_API_URL: ${{ vars.RAILWAY_API_URL }}
+        run: |
+          missing=()
+          [[ -z "$RAILWAY_TOKEN" ]] && missing+=("secret RAILWAY_TOKEN (Railway → project → Settings → Tokens, production)")
+          [[ -z "$PRODUCTION_DATABASE_URL" ]] && missing+=("secret PRODUCTION_DATABASE_URL (Railway Postgres public URL)")
+          [[ -z "$RAILWAY_API_URL" ]] && missing+=("variable RAILWAY_API_URL (https://<api service domain>)")
+          if (( ${#missing[@]} )); then printf '::error::Missing %s\n' "${missing[@]}"; exit 1; fi
+          if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then echo "::warning::Deploying ${GITHUB_REF}, not main"; fi
+
+      - name: Require green API CI on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_RED_CI: ${{ inputs.allow_red_ci }}
+        run: bash scripts/ci/require-green-ci.sh "API CI" "$GITHUB_SHA"
+
+      - uses: ./.github/actions/setup-api
+
+      - name: Apply database migrations
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli@latest
+
+      - name: Deploy API
+        if: inputs.services != 'worker only'
+        timeout-minutes: 20
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service "$API_SERVICE" --environment production --ci --message "gha ${GITHUB_SHA::7} by ${GITHUB_ACTOR}"
+
+      - name: Deploy worker
+        if: inputs.services != 'api only'
+        timeout-minutes: 20
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service "$WORKER_SERVICE" --environment production --ci --message "gha ${GITHUB_SHA::7} by ${GITHUB_ACTOR}"
+
+      - name: Health check
+        run: bash scripts/ci/wait-for-url.sh "${{ vars.RAILWAY_API_URL }}/api/health" 30 10
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy API (${{ inputs.services }})"
+            echo "- Commit: \`${GITHUB_SHA::7}\` (${GITHUB_REF_NAME})"
+            echo "- API: ${{ vars.RAILWAY_API_URL }}"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

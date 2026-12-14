@@ -1,0 +1,106 @@
+# Top 100 US metropolitan areas by population (principal city), in Serper/Google location format.
+# Used by search profiles with `locations: { source: metro_list, list: us_top_100 }`. Edit freely; reload projects to apply.
+version: 1
+name: us_top_100
+country: US
+locations:
+  - New York, New York, United States
+  - Los Angeles, California, United States
+  - Chicago, Illinois, United States
+  - Dallas, Texas, United States
+  - Houston, Texas, United States
+  - Atlanta, Georgia, United States
+  - Washington, District of Columbia, United States
+  - Philadelphia, Pennsylvania, United States
+  - Miami, Florida, United States
+  - Phoenix, Arizona, United States
+  - Boston, Massachusetts, United States
+  - Riverside, California, United States
+  - San Francisco, California, United States
+  - Detroit, Michigan, United States
+  - Seattle, Washington, United States
+  - Minneapolis, Minnesota, United States
+  - Tampa, Florida, United States
+  - San Diego, California, United States
+  - Denver, Colorado, United States
+  - Baltimore, Maryland, United States
+  - Orlando, Florida, United States
+  - Charlotte, North Carolina, United States
+  - St. Louis, Missouri, United States
+  - San Antonio, Texas, United States
+  - Austin, Texas, United States
+  - Portland, Oregon, United States
+  - Sacramento, California, United States
+  - Pittsburgh, Pennsylvania, United States
+  - Las Vegas, Nevada, United States
+  - Cincinnati, Ohio, United States
+  - Kansas City, Missouri, United States
+  - Columbus, Ohio, United States
+  - Indianapolis, Indiana, United States
+  - Cleveland, Ohio, United States
+  - Nashville, Tennessee, United States
+  - San Jose, California, United States
+  - Virginia Beach, Virginia, United States
+  - Jacksonville, Florida, United States
+  - Providence, Rhode Island, United States
+  - Raleigh, North Carolina, United States
+  - Milwaukee, Wisconsin, United States
+  - Oklahoma City, Oklahoma, United States
+  - Louisville, Kentucky, United States
+  - Memphis, Tennessee, United States
+  - Richmond, Virginia, United States
+  - Salt Lake City, Utah, United States
+  - Birmingham, Alabama, United States
+  - Fresno, California, United States
+  - Grand Rapids, Michigan, United States
+  - Buffalo, New York, United States
+  - Hartford, Connecticut, United States
+  - Tucson, Arizona, United States
+  - Tulsa, Oklahoma, United States
+  - Rochester, New York, United States
+  - Omaha, Nebraska, United States
+  - Greenville, South Carolina, United States
+  - Knoxville, Tennessee, United States
+  - Bakersfield, California, United States
+  - Albuquerque, New Mexico, United States
+  - New Orleans, Louisiana, United States
+  - El Paso, Texas, United States
+  - Albany, New York, United States
+  - Allentown, Pennsylvania, United States
+  - Baton Rouge, Louisiana, United States
+  - Columbia, South Carolina, United States
+  - McAllen, Texas, United States
+  - Oxnard, California, United States
+  - North Port, Florida, United States
+  - Charleston, South Carolina, United States
+  - Cape Coral, Florida, United States
+  - Boise, Idaho, United States
+  - Dayton, Ohio, United States
+  - Lakeland, Florida, United States
+  - Stockton, California, United States
+  - Greensboro, North Carolina, United States
+  - Colorado Springs, Colorado, United States
+  - Little Rock, Arkansas, United States
+  - Des Moines, Iowa, United States
+  - Ogden, Utah, United States
+  - Akron, Ohio, United States
+  - Provo, Utah, United States
+  - Winston-Salem, North Carolina, United States
+  - Deltona, Florida, United States
+  - Madison, Wisconsin, United States
+  - Syracuse, New York, United States
+  - Wichita, Kansas, United States
+  - Durham, North Carolina, United States
+  - Toledo, Ohio, United States
+  - Augusta, Georgia, United States
+  - Palm Bay, Florida, United States
+  - Jackson, Mississippi, United States
+  - Harrisburg, Pennsylvania, United States
+  - Spokane, Washington, United States
+  - Chattanooga, Tennessee, United States
+  - Scranton, Pennsylvania, United States
+  - Modesto, California, United States
+  - Lancaster, Pennsylvania, United States
+  - Portland, Maine, United States
+  - Fayetteville, Arkansas, United States
+  - Lexington, Kentucky, United States

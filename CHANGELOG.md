@@ -1,0 +1,31 @@
+# Changelog
+
+## Unreleased
+
+### Phase 3 — Discovery and crawling (2026-12-13)
+- Search profiles from project YAML (mirrored, toggle-only in the app) or created in the app; queries × named location lists (`config/locations/us_top_100.yaml`, `us_top_5.yaml`) or custom locations.
+- Search runs: planned per (query × location), resumable after restarts, freshness skip, per-provider monthly budget stop, retry + fallback (Serper → SerpApi → Brave), cost recorded per call (Decision 0011). Offline fake provider for development (`SEARCH_FAKE=true`, refused in production).
+- Hit triage with explainable scores: excluded / job board or directory / duplicate / enterprise watchlist / threshold. Accepted hits emit `SearchHitAccepted`.
+- Polite crawler: robots.txt first (redirects followed per RFC 9309; unreachable = do not crawl), crawl delay, one request per site at a time, home + up to 5 key pages, backoff and retries on 429/5xx/timeouts, optional remote headless Chrome for script-only pages, raw HTML in R2 by content hash with short-lived signed links. Emits `PageFetched` / `SiteBlocked`.
+- Cron schedules per profile behind a master switch (off by default).
+- Admin app: Searches (profiles, cost-confirmed runs, live progress, results by decision), profile form, Sites and site detail.
+- `npm run search:run -- "<profile>"` CLI for gate runs (also `node dist/cli/run-search.js` in the image).
+- 182 unit (98% statements, 95% branches), 17 integration, 31 E2E, 49 web tests.
+
+### Phase 2 — Sign-in, access and projects (2026-12-11)
+- Google sign-in (OIDC + PKCE, signed state cookie, opaque server-side sessions with idle and absolute expiry); every request re-checks access, so a removed admin is signed out on their next request.
+- Access rules by domain or email, seeded from providers.yaml and `ADMIN_EMAIL_EXCEPTIONS` / `SUPER_ADMIN_EMAILS`; super admins manage them in the app. The last super admin can't be removed. Every change and every denied sign-in is audited.
+- Projects loaded from `config/projects/*.yaml`: strict at boot, versioned with diffs, safe reload (invalid files are rejected and the previous version stays active). EU/UK must be company-data-only.
+- Admin app: sign-in page, session guard, user menu, Settings (projects, providers, access, audit log).
+- 124 unit tests (95% branch coverage), 21 E2E tests including the contract check, 32 web tests.
+
+### Phase 1 — Scaffold and core (2026-12-11)
+- Rebuilt on NestJS 11 + Prisma 7 + BullMQ; legacy code moved to `legacy/` (Decision 0001).
+- Core modules: config (env + providers.yaml with Zod), database + transactional outbox + relay + idempotent event dispatch (Decision 0003), queue, storage (R2-ready, off locally), robots-aware polite fetch with SSRF guard (Decision 0005), LLM client, audit, logging, health, validation, typed errors.
+- Empty modules + barrels for all 12 bounded contexts; dependency-cruiser boundary rules in CI.
+- Dockerfile + entrypoint modeled on openclaw-pilot; docker compose (Postgres, Redis, API, worker); Railway configs.
+- Admin app shell in `web/` (TanStack Router SPA, Decision 0010).
+- CI: format, lint, types, boundaries, OpenAPI, config, unit (≥ 90%), integration, E2E, web, Docker build.
+
+### Phase 0 — Documentation and contract (2026-12-11)
+- CLAUDE.md, AGENTS.md, plan, standards, DDD skill, architecture decisions 0001–0009, OpenAPI contract (72 operations), config schema.

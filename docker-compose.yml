@@ -1,57 +1,88 @@
-services:
-  db:
-    image: postgres:14-alpine
-    container_name: postgres
-    restart: always
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    ports:
-      - "5432:5432"
-    volumes:
-      - ./db_data:/var/lib/postgresql/data
-      - ./src/domains/database/seeds/seed.sql:/docker-entrypoint-initdb.d/seed.sql
-    healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      data-scraper:
-        aliases:
-          - postgres
+# Local stack (same pattern as openclaw-pilot): `docker compose up --build`
+#   postgres + redis → api (applies migrations on start) → worker.
+# Services only, for `npm run start:dev` and integration tests: `docker compose up -d postgres redis`.
+# Object storage comes from .env: S3_BUCKET empty = off; set it (e.g. the -dev R2 bucket) to keep page copies.
+# Pinned so the project (and its volumes) keep the same name if the folder is renamed or cloned elsewhere.
+# No container_name: Compose names containers <project>-<service>-1, which never collides across projects.
+name: data-scraper-pipeline
 
-  app:
-    image: data-scraper:dev
-    restart: always
-    container_name: data-scraper-app
+services:
+  api:
     build:
       context: .
       dockerfile: Dockerfile
-    command: pnpm run start:dev app
-    environment:
-      - NODE_ENV=development
-      - DB_HOST=postgres
-      - DB_PORT=5432
-      - POSTGRES_USER=${POSTGRES_USER}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - POSTGRES_DB=${POSTGRES_DB}
-      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
-    env_file:
-      - ./.env
+    restart: unless-stopped
     ports:
-      - "3050:3050" # This is the port your NestJS app will use
+      # Host port is fixed (not read from .env PORT) so the admin app proxy always finds the API on :3000.
+      - "${API_HOST_PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment: &app-env
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://lead_engine:lead_engine@postgres:5432/lead_engine
+      REDIS_URL: redis://redis:6379
+      CONFIG_DIR: /app/config
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
-    volumes:
-      - .:/app
-    networks:
-      - data-scraper
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
-networks:
-  data-scraper:
-    driver: bridge
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: lead_engine
+      POSTGRES_PASSWORD: lead_engine
+      POSTGRES_DB: lead_engine
+    volumes:
+      - lead-engine-postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lead_engine -d lead_engine"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - lead-engine-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
-  db_data:
+  lead-engine-postgres-data:
+  lead-engine-redis-data:

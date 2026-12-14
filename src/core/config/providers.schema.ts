@@ -1,0 +1,127 @@
+import { z } from "zod";
+
+const envName = z.string().regex(/^[A-Z][A-Z0-9_]*$/, "must be an environment variable name");
+
+const domain = z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, "must be a lowercase domain like example.com");
+
+const searchProvider = z
+  .object({
+    enabled: z.boolean(),
+    api_key_env: envName,
+    max_qps: z.number().positive(),
+    monthly_budget_usd: z.number().nonnegative(),
+    /** Price of one provider credit/request in USD, used for cost tracking and the budget cap. */
+    cost_per_credit_usd: z.number().nonnegative(),
+  })
+  .strict();
+
+const enrichmentProvider = z
+  .object({ enabled: z.boolean(), api_key_env: envName, credits_per_month: z.number().int().nonnegative() })
+  .strict();
+
+/** Schema for config/providers.yaml. */
+export const providersConfigSchema = z
+  .object({
+    version: z.literal(1),
+    search: z
+      .object({
+        default: z.string(),
+        /** Tried in order when the default provider fails (and has an API key). */
+        fallbacks: z.array(z.string()).default([]),
+        providers: z.record(z.string(), searchProvider),
+      })
+      .strict()
+      .refine((s) => s.default in s.providers, {
+        message: "search.default must name a provider in search.providers",
+      })
+      .refine((s) => s.providers[s.default]?.enabled === true, {
+        message: "search.default provider must be enabled",
+      })
+      .refine((s) => s.fallbacks.every((f) => f in s.providers && f !== s.default), {
+        message: "search.fallbacks must name other providers in search.providers",
+      }),
+    discovery: z
+      .object({
+        /** Job boards, directories and social sites: their hits are recorded as "listing" and never crawled. */
+        listing_domains: z.array(domain),
+        /** Safety cap on (query × location) calls in a single run. */
+        max_queries_per_run: z.number().int().min(1).max(10_000),
+        /** Master switch for cron schedules on search profiles. Off = profiles only run when started by hand. */
+        schedules_enabled: z.boolean(),
+      })
+      .strict(),
+    enrichment: z
+      .object({
+        providers: z.record(z.string(), enrichmentProvider),
+        email_verification: z.object({ provider: z.string().nullable(), enabled: z.boolean() }).strict(),
+      })
+      .strict(),
+    llm_extraction: z
+      .object({
+        enabled: z.boolean(),
+        provider: z.enum(["anthropic"]),
+        model_env: envName,
+        api_key_env: envName,
+        max_pages_per_company: z.number().int().min(1).max(20),
+        monthly_budget_usd: z.number().nonnegative(),
+      })
+      .strict(),
+    outreach: z
+      .object({
+        mailchimp: z
+          .object({
+            enabled: z.boolean(),
+            api_key_env: envName,
+            server_prefix_env: envName,
+            opted_in_only: z.literal(true, { message: "must be true (Decision 0007)" }),
+          })
+          .strict(),
+        cold_email: z
+          .object({
+            provider: z.string().nullable(),
+            enabled: z.boolean(),
+            sending_domain: z.string().nullable(),
+          })
+          .strict(),
+      })
+      .strict(),
+    google: z
+      .object({
+        oauth_client_id_env: envName,
+        oauth_client_secret_env: envName,
+        sheets_service_account_env: envName,
+      })
+      .strict(),
+    auth: z
+      .object({
+        allowed_domains: z.array(z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i, "must be a domain")),
+        allowed_emails_env: envName,
+        super_admins_env: envName,
+        session_idle_hours: z.number().positive().max(72),
+        session_absolute_days: z.number().positive().max(30),
+      })
+      .strict(),
+    crawler: z
+      .object({
+        respect_robots_txt: z.literal(true, { message: "must be true (Decision 0005)" }),
+        user_agent: z.string().min(10).includes("LeadEngineBot"),
+        per_domain_concurrency: z.number().int().min(1).max(4),
+        min_delay_ms: z.number().int().min(500),
+        page_timeout_ms: z.number().int().min(1000).max(120000),
+        max_response_bytes: z.number().int().min(10000).max(50_000_000),
+        render_js: z.enum(["auto", "never", "always"]),
+        /** Pages fetched per site: the home page plus the best contact/about/careers/team/locations links. */
+        max_pages_per_site: z.number().int().min(1).max(20),
+        /** A site crawled more recently than this is not crawled again when a new hit points at it. */
+        recrawl_after_days: z.number().int().min(1).max(365),
+        /** Sites crawled in parallel by one worker (each site is still fetched one request at a time). */
+        site_concurrency: z.number().int().min(1).max(16),
+        /** Retries for a site that answers 429/503 or times out, with exponential backoff from backoff_base_ms. */
+        max_retries: z.number().int().min(0).max(10),
+        backoff_base_ms: z.number().int().min(1000),
+      })
+      .strict(),
+  })
+  .strict();
+
+export type ProvidersConfig = z.infer<typeof providersConfigSchema>;

@@ -1,0 +1,7 @@
+{
+  "yaml.schemas": {
+    "./config/schema/providers.schema.json": "config/providers.yaml",
+    "./config/schema/project.schema.json": "config/projects/*.yaml",
+    "./config/schema/location-list.schema.json": "config/locations/*.yaml"
+  }
+}

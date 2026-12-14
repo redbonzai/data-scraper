@@ -1,0 +1,10 @@
+---
+description: Module, barrel, repository and import rules for src/
+globs: src/**/*.ts
+---
+
+- Relative imports end in `.js`; alias imports (`@core/*`, `@domains/*`) have no extension; Node built-ins use `node:`.
+- Each context: `index.ts` barrel, `<context>.module.ts`, `<context>.tokens.ts`, `controllers/`, `services/`, `domain/`, `repositories/`, `infrastructure/`, `events/`, `dto/`, `types.ts`.
+- Controllers are thin: validate → one service call → map.
+- Services never return Prisma types.
+- See `docs/agent/standards/common/modules.md`.
