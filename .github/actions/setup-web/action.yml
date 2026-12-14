@@ -1,0 +1,18 @@
+name: Set up admin app
+description: Node from .nvmrc and web/node_modules restored from cache (npm ci on a miss).
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: web/node_modules
+        key: web-node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'web/package-lock.json') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: web
+      run: npm ci --no-audit --no-fund

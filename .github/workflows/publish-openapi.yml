@@ -1,0 +1,57 @@
+# Publishes docs/api/openapi.yaml to SwaggerHub when it changes on main (or on demand).
+# Secret: SWAGGER_API_KEY. Variables (optional): SWAGGERHUB_OWNER (default redbonzai), SWAGGERHUB_API_NAME (default lead-engine).
+name: Publish OpenAPI
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/api/openapi.yaml]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version override (blank = info.version in the spec)
+        required: false
+        default: ""
+      dry_run:
+        description: Validate and print what would be published, publish nothing
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-openapi
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Validate and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Publish
+        env:
+          SWAGGERHUB_API_KEY: ${{ secrets.SWAGGER_API_KEY }}
+          SWAGGERHUB_OWNER: ${{ vars.SWAGGERHUB_OWNER || 'redbonzai' }}
+          SWAGGERHUB_API_NAME: ${{ vars.SWAGGERHUB_API_NAME || 'lead-engine' }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          [[ -n "$VERSION" ]] && args+=(--version "$VERSION")
+          if [[ "$DRY_RUN" == "true" ]]; then args+=(--dry-run)
+          elif [[ -z "$SWAGGERHUB_API_KEY" ]]; then
+            if [[ "${{ github.event_name }}" == "push" ]]; then
+              echo "::warning::SWAGGER_API_KEY is not set; validating only."
+              args+=(--dry-run)
+            else
+              echo "::error::SWAGGER_API_KEY is not set"; exit 1
+            fi
+          fi
+          bash scripts/ci/publish-swagger.sh "${args[@]}"

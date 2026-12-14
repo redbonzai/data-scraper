@@ -1,0 +1,108 @@
+# Manual production deploy of the admin app (web/) to Vercel.
+# Order: Frontend CI must be green on this commit → point the /api rewrite at the Railway API → build → deploy → smoke check.
+#
+# Secret: VERCEL_TOKEN. Variables: VERCEL_ORG_ID, VERCEL_PROJECT_ID (from `vercel link` in web/ →
+# web/.vercel/project.json), RAILWAY_API_URL, VERCEL_APP_URL (production URL, e.g. https://<project>.vercel.app).
+name: Deploy Admin App (Vercel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_red_ci:
+        description: Deploy even if Frontend CI is not green on this commit (emergency only)
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-frontend-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production-web
+      url: ${{ vars.VERCEL_APP_URL }}
+    defaults:
+      run:
+        working-directory: web
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check required secrets and variables
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RAILWAY_API_URL: ${{ vars.RAILWAY_API_URL }}
+        run: |
+          missing=()
+          [[ -z "$VERCEL_TOKEN" ]] && missing+=("secret VERCEL_TOKEN (vercel.com/account/settings/tokens)")
+          [[ -z "$VERCEL_ORG_ID" ]] && missing+=("variable VERCEL_ORG_ID")
+          [[ -z "$VERCEL_PROJECT_ID" ]] && missing+=("variable VERCEL_PROJECT_ID")
+          [[ -z "$RAILWAY_API_URL" ]] && missing+=("variable RAILWAY_API_URL (the /api rewrite target)")
+          if (( ${#missing[@]} )); then printf '::error::Missing %s\n' "${missing[@]}"; exit 1; fi
+
+      - name: Require green Frontend CI on this commit
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_RED_CI: ${{ inputs.allow_red_ci }}
+        run: bash scripts/ci/require-green-ci.sh "Frontend CI" "$GITHUB_SHA"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Point the /api rewrite at the Railway API
+        env:
+          RAILWAY_API_URL: ${{ vars.RAILWAY_API_URL }}
+        run: |
+          host="${RAILWAY_API_URL#https://}"; host="${host#http://}"; host="${host%%/*}"
+          sed -i "s|REPLACE_WITH_RAILWAY_API_DOMAIN|${host}|g" vercel.json
+          grep -q "$host" vercel.json && ! grep -q REPLACE_WITH vercel.json
+          echo "/api → https://${host}/api"
+
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull project settings
+        run: vercel pull --yes --environment=production --token="${{ secrets.VERCEL_TOKEN }}"
+
+      - name: Build
+        run: vercel build --prod --token="${{ secrets.VERCEL_TOKEN }}"
+
+      - name: Deploy
+        id: deploy
+        run: |
+          url="$(vercel deploy --prebuilt --prod --token="${{ secrets.VERCEL_TOKEN }}")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed $url"
+
+      - name: Smoke check (app and /api rewrite)
+        working-directory: .
+        env:
+          APP_URL: ${{ vars.VERCEL_APP_URL || steps.deploy.outputs.url }}
+        run: |
+          bash scripts/ci/wait-for-url.sh "${APP_URL%/}/" 10 10
+          bash scripts/ci/wait-for-url.sh "${APP_URL%/}/api/health" 10 10
+
+      - name: Summary
+        if: always()
+        working-directory: .
+        run: |
+          {
+            echo "### Deploy Admin App"
+            echo "- Commit: \`${GITHUB_SHA::7}\` (${GITHUB_REF_NAME})"
+            echo "- Deployment: ${{ steps.deploy.outputs.url }}"
+            echo "- App: ${{ vars.VERCEL_APP_URL }}"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

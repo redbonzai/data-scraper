@@ -1,0 +1,48 @@
+# Posts (and keeps updated) one comment on the pull request listing the failed CI jobs with links to their logs.
+name: CI Monitor
+
+on:
+  workflow_run:
+    workflows: [API CI, Frontend CI]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  digest:
+    name: Failure digest
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const pr = (run.pull_requests || [])[0];
+            if (!pr) { core.info("No pull request for this run"); return; }
+            const marker = `<!-- ci-monitor:${run.name} -->`;
+            const comments = await github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pr.number, per_page: 100 });
+            const existing = comments.find((c) => c.body?.includes(marker));
+            if (run.conclusion !== "failure") {
+              if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body: `${marker}\n✅ **${run.name}** passed on \`${run.head_sha.slice(0, 7)}\`. [Run](${run.html_url})` });
+              return;
+            }
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...context.repo, run_id: run.id, per_page: 100 });
+            const failed = jobs.filter((j) => j.conclusion === "failure" && !j.name.endsWith("result"));
+            const rows = failed.map((j) => {
+              const step = (j.steps || []).find((s) => s.conclusion === "failure");
+              return `| ${j.name} | ${step ? step.name : "-"} | [logs](${j.html_url}) |`;
+            });
+            const body = [
+              marker,
+              `❌ **${run.name}** failed on \`${run.head_sha.slice(0, 7)}\` ([run](${run.html_url})).`,
+              "",
+              "| Job | Failed step | |",
+              "| --- | --- | --- |",
+              ...(rows.length ? rows : ["| (see run) | - | |"]),
+            ].join("\n");
+            if (existing) await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            else await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body });
