@@ -1,0 +1,45 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "testEnvironment": "node",
+  "transform": {
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "tsconfig": "<rootDir>/test/tsconfig.unit.json"
+      }
+    ]
+  },
+  "moduleNameMapper": {
+    "^@core/(.*)$": "<rootDir>/src/core/$1",
+    "^@domains/(.*)$": "<rootDir>/src/domains/$1",
+    "^@test/(.*)$": "<rootDir>/test/$1",
+    "^(\\.{1,2}/.*)\\.js$": "$1"
+  },
+  "setupFiles": ["<rootDir>/test/helpers/setup-env.ts"],
+  "testMatch": ["<rootDir>/test/unit/**/*.spec.ts"],
+  "collectCoverageFrom": [
+    "src/**/*.ts",
+    "!src/main.ts",
+    "!src/worker.ts",
+    "!src/**/*.module.ts",
+    "!src/**/index.ts",
+    "!src/**/*.dto.ts",
+    "!src/**/*.tokens.ts",
+    "!src/**/infrastructure/prisma-*.ts",
+    "!src/core/database/prisma.service.ts",
+    "!src/generated/**",
+    "!src/domain-modules.ts",
+    "!src/configure-app.ts",
+    "!src/cli/**"
+  ],
+  "coverageDirectory": "coverage/unit",
+  "coverageThreshold": {
+    "global": {
+      "statements": 90,
+      "branches": 90,
+      "lines": 90,
+      "functions": 90
+    }
+  }
+}

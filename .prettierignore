@@ -1,0 +1,6 @@
+dist
+coverage
+node_modules
+legacy
+web
+src/generated

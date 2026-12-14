@@ -1,0 +1,16 @@
+node_modules
+dist
+web/node_modules
+web/dist
+coverage
+legacy
+db_data
+.git
+.env
+.env.*
+!.env.example
+*.log
+*.tgz
+.DS_Store
+docs
+test

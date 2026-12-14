@@ -1,0 +1,62 @@
+# Project: WarehouseJobs.com. One file per onboarded site (see config/README.md).
+version: 1
+project:
+  slug: warehousejobs
+  name: WarehouseJobs.com
+  enabled: true
+  connector: warehousejobs        # "none" for projects that only track leads (Phase 9 builds this adapter)
+  connector_config:
+    base_url_env: WJ_API_BASE_URL
+    api_key_env: WJ_LEAD_ENGINE_API_KEY
+    webhook_secret_env: WJ_WEBHOOK_SECRET
+segments: [smb_employer, staffing_agency, enterprise]
+regions:
+  - { code: US, enabled: true,  personal_data: full }
+  - { code: CA, enabled: true,  personal_data: full }
+  - { code: MX, enabled: true,  personal_data: full }
+  - { code: LATAM, enabled: true, personal_data: full }
+  - { code: EU, enabled: false, personal_data: generic_inboxes_only }   # Decision 0006
+  - { code: UK, enabled: false, personal_data: generic_inboxes_only }
+search_profiles:
+  - name: Warehouse staffing leaders
+    queries:
+      - "warehouse staffing manager"
+      - "warehouse logistics staffing"
+      - "warehouse operations manager hiring"
+      - "staffing director warehouse"
+      - "forklift operator jobs"
+      - "logistics jobs hiring now"
+    locations: { source: metro_list, list: us_top_100 }
+    exclude_domains: [indeed.com, linkedin.com, glassdoor.com, ziprecruiter.com, monster.com]
+    schedule: "0 3 * * *"          # nightly; null = on demand only (also needs discovery.schedules_enabled)
+    max_results_per_query: 30
+    freshness_days: 7
+  - name: Test run (5 metros)
+    queries:
+      - "warehouse staffing manager"
+      - "warehouse logistics staffing"
+      - "warehouse operations manager hiring"
+      - "staffing director warehouse"
+      - "forklift operator jobs"
+      - "logistics jobs hiring now"
+    locations: { source: metro_list, list: us_top_5 }
+    exclude_domains: [indeed.com, linkedin.com, glassdoor.com, ziprecruiter.com, monster.com]
+    schedule: null                  # 30 searches, about $0.06 at 2 credits each
+    max_results_per_query: 30
+    freshness_days: 0               # always search, even if the same query ran recently
+relevance:
+  keywords_positive: [warehouse, forklift, picker, packer, logistics, distribution center, fulfillment, material handler]
+  keywords_negative: [software engineer, nurse, real estate]
+  min_score: 0.6
+enterprise_watchlist: [target.com, amazon.com, heb.com, dhl.com]
+pipelines:
+  - name: Warehouse sales
+    card_type: company             # company | contact | deal
+    stages: [New lead, Researched, Contacted, Intro call, Proposal sent, Checkout sent, Won, Lost]
+    won_stage: Won
+    lost_stage: Lost
+    custom_fields:
+      - { key: est_monthly_hires, type: number }
+      - { key: interested_in, type: multiselect, options: [job_postings, featured, advertising, featured_employer] }
+exports:
+  google_sheets: { enabled: true, default_folder_id: null }

@@ -1,0 +1,28 @@
+---
+description: Always-on Lead Engine invariants — fail-closed, bounded contexts, API contract, data collection, quality gates
+alwaysApply: true
+---
+
+# Lead Engine Core Invariants
+
+Full governance: `CLAUDE.md`, `AGENTS.md`, `docs/plan.md`, `docs/agent/analysis/domain-design.md`.
+
+## Fail-closed
+Missing, ambiguous or conflicting information → STOP and ask. Unknown config, caller or region → deny.
+
+## API contract
+`docs/api/openapi.yaml` first. No endpoint without a spec entry; mark `x-implemented: true` when built.
+
+## Bounded contexts
+- `core/` never imports `domains/`; only `core/` is `@Global()`.
+- Import another context only via `@domains/<context>`.
+- One owner per aggregate; others hold IDs.
+- Abstract repository + Symbol token; Prisma only in `infrastructure/`; map to domain types.
+- Cross-context async work = outbox event in the same transaction.
+- Never import `legacy/`.
+
+## Data collection
+robots.txt always on; identify the bot; per-domain limits; no CAPTCHA solving; no LinkedIn page reading; provenance on every value; region policy before storing personal data; Mailchimp opted-in only.
+
+## Quality gates
+format, lint, type-check, unit, integration (when DB/queue touched), coverage ≥ 90%, depcruise, api:validate. STOP on any failure.

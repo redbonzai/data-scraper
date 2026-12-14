@@ -1,0 +1,396 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Lead Engine Prisma schema — one section per owner (core or bounded context).
+// Only the owning context's infrastructure/ folder may read or write its models
+// (docs/agent/analysis/domain-design.md). Connection URL: prisma.config.ts.
+// ═══════════════════════════════════════════════════════════════════════════
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── core/database: transactional outbox (Decision 0003) ───────────────────
+
+model OutboxEvent {
+  id            String    @id @db.Uuid
+  name          String
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id")
+  payload       Json
+  occurredAt    DateTime  @map("occurred_at") @db.Timestamptz(3)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error")
+
+  @@index([publishedAt, occurredAt])
+  @@map("outbox_events")
+}
+
+/// Idempotency ledger: one row per (handler, event) once the handler succeeded.
+model ProcessedEvent {
+  eventId     String   @map("event_id") @db.Uuid
+  handler     String
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@id([eventId, handler])
+  @@map("processed_events")
+}
+
+// ── core/audit ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actor      String?
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@map("audit_log")
+}
+
+// ── core/auth: admin sessions ──────────────────────────────────────────────
+
+/// Opaque session token; only its SHA-256 hash is stored. Re-checked against access rules on every request.
+model AdminSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  adminUserId String    @map("admin_user_id") @db.Uuid
+  email       String
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  userAgent   String?   @map("user_agent")
+  ip          String?
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+}
+
+// ── admin-access: who may sign in ──────────────────────────────────────────
+
+enum AccessRuleKind {
+  domain
+  email
+
+  @@map("access_rule_kind")
+}
+
+enum AccessRuleSource {
+  config
+  env
+  ui
+
+  @@map("access_rule_source")
+}
+
+model AccessRule {
+  id         String           @id @default(uuid()) @db.Uuid
+  kind       AccessRuleKind
+  value      String
+  superAdmin Boolean          @default(false) @map("super_admin")
+  active     Boolean          @default(true)
+  note       String?
+  source     AccessRuleSource
+  createdBy  String?          @map("created_by")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([kind, value])
+  @@map("access_rules")
+}
+
+model AdminUser {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  googleSub    String?   @unique @map("google_sub")
+  name         String?
+  pictureUrl   String?   @map("picture_url")
+  lastSignInAt DateTime? @map("last_sign_in_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sessions AdminSession[]
+
+  @@map("admin_users")
+}
+
+// ── projects: onboarded sites (config/projects/<slug>.yaml) ─────────────────
+
+model Project {
+  id            String   @id @default(uuid()) @db.Uuid
+  slug          String   @unique
+  name          String
+  connector     String
+  enabled       Boolean  @default(true)
+  configVersion Int      @map("config_version")
+  configHash    String   @map("config_hash")
+  config        Json
+  loadedAt      DateTime @map("loaded_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  versions ProjectConfigVersion[]
+
+  @@map("projects")
+}
+
+model ProjectConfigVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  version   Int
+  hash      String
+  yaml      String
+  diff      String?
+  loadedAt  DateTime @default(now()) @map("loaded_at") @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, version])
+  @@map("project_config_versions")
+}
+
+// ── discovery: search profiles, runs and hits (Phase 3) ─────────────────────
+/// "config" profiles mirror config/projects/<slug>.yaml (only `active` is editable in the app); "ui" profiles are created in the app.
+enum SearchProfileSource {
+  config
+  ui
+
+  @@map("search_profile_source")
+}
+
+model SearchProfile {
+  id                 String              @id @default(uuid()) @db.Uuid
+  projectSlug        String              @map("project_slug")
+  name               String
+  source             SearchProfileSource
+  queries            String[]
+  locations          String[]
+  /// Where the locations came from: "metro_list:<name>" or "explicit".
+  locationSource     String              @map("location_source")
+  segments           String[]
+  excludeDomains     String[]            @map("exclude_domains")
+  provider           String?
+  schedule           String?
+  maxResultsPerQuery Int                 @map("max_results_per_query")
+  freshnessDays      Int                 @map("freshness_days")
+  active             Boolean             @default(true)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  runs SearchRun[]
+
+  @@unique([projectSlug, name])
+  @@map("search_profiles")
+}
+
+enum SearchRunStatus {
+  queued
+  running
+  completed
+  stopped_budget
+  failed
+
+  @@map("search_run_status")
+}
+
+enum SearchRunTrigger {
+  manual
+  schedule
+
+  @@map("search_run_trigger")
+}
+
+model SearchRun {
+  id                  String           @id @default(uuid()) @db.Uuid
+  profileId           String           @map("profile_id") @db.Uuid
+  status              SearchRunStatus  @default(queued)
+  trigger             SearchRunTrigger
+  requestedBy         String?          @map("requested_by")
+  queriesPlanned      Int              @default(0) @map("queries_planned")
+  queriesExecuted     Int              @default(0) @map("queries_executed")
+  queriesSkippedFresh Int              @default(0) @map("queries_skipped_fresh")
+  hits                Int              @default(0)
+  hitsAccepted        Int              @default(0) @map("hits_accepted")
+  costUsd             Decimal          @default(0) @map("cost_usd") @db.Decimal(12, 6)
+  startedAt           DateTime?        @map("started_at") @db.Timestamptz(3)
+  finishedAt          DateTime?        @map("finished_at") @db.Timestamptz(3)
+  error               String?
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  profile    SearchProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  executions SearchExecution[]
+  hitRows    SearchHit[]
+
+  @@index([profileId, createdAt])
+  @@index([status])
+  @@map("search_runs")
+}
+
+enum SearchExecutionStatus {
+  pending
+  done
+  skipped_fresh
+  failed
+
+  @@map("search_execution_status")
+}
+
+/// One planned (query × location) call within a run. The run executor works through pending rows,
+/// so a restarted worker resumes where it stopped and never pays for the same call twice.
+model SearchExecution {
+  id         String                @id @default(uuid()) @db.Uuid
+  runId      String                @map("run_id") @db.Uuid
+  query      String
+  location   String?
+  status     SearchExecutionStatus @default(pending)
+  provider   String?
+  results    Int                   @default(0)
+  credits    Int                   @default(0)
+  costUsd    Decimal               @default(0) @map("cost_usd") @db.Decimal(12, 6)
+  error      String?
+  executedAt DateTime?             @map("executed_at") @db.Timestamptz(3)
+
+  run SearchRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, query, location])
+  @@index([query, location, executedAt])
+  @@index([provider, executedAt])
+  @@map("search_executions")
+}
+
+enum SearchHitDecision {
+  accepted
+  below_threshold
+  excluded
+  listing
+  duplicate
+
+  @@map("search_hit_decision")
+}
+
+model SearchHit {
+  id        String            @id @default(uuid()) @db.Uuid
+  runId     String            @map("run_id") @db.Uuid
+  query     String
+  location  String?
+  rank      Int
+  url       String
+  title     String?
+  snippet   String?
+  domain    String
+  score     Float
+  decision  SearchHitDecision
+  reasons   String[]
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  run SearchRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, query, location, rank])
+  @@index([runId, decision])
+  @@index([domain])
+  @@map("search_hits")
+}
+
+// ── crawling: sites and fetched pages (Phase 3) ─────────────────────────────
+enum SiteStatus {
+  pending
+  crawling
+  done
+  blocked
+  error
+
+  @@map("site_status")
+}
+
+enum RobotsDecision {
+  allowed
+  partially_disallowed
+  disallowed
+  unknown
+
+  @@map("robots_decision")
+}
+
+model Site {
+  id                String         @id @default(uuid()) @db.Uuid
+  /// Registrable domain (example.com), the crawl unit.
+  domain            String         @unique
+  status            SiteStatus     @default(pending)
+  robotsDecision    RobotsDecision @default(unknown) @map("robots_decision")
+  crawlDelaySeconds Float?         @map("crawl_delay_seconds")
+  pagesFetched      Int            @default(0) @map("pages_fetched")
+  lastCrawledAt     DateTime?      @map("last_crawled_at") @db.Timestamptz(3)
+  blockedReason     String?        @map("blocked_reason")
+  lastError         String?        @map("last_error")
+  /// Set by the leads context (Phase 4); no FK across contexts.
+  companyId         String?        @map("company_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  pages   Page[]
+  sources SiteSource[]
+
+  @@index([status])
+  @@map("sites")
+}
+
+/// Why a site is known: which project and accepted hit pointed at it.
+model SiteSource {
+  siteId      String   @map("site_id") @db.Uuid
+  projectSlug String   @map("project_slug")
+  hitId       String   @map("hit_id") @db.Uuid
+  url         String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, hitId])
+  @@index([projectSlug])
+  @@map("site_sources")
+}
+
+enum PageType {
+  home
+  contact
+  about
+  careers
+  team
+  locations
+  other
+
+  @@map("page_type")
+}
+
+model Page {
+  id          String   @id @default(uuid()) @db.Uuid
+  siteId      String   @map("site_id") @db.Uuid
+  url         String
+  pageType    PageType @map("page_type")
+  httpStatus  Int      @map("http_status")
+  contentHash String   @map("content_hash")
+  bytes       Int
+  title       String?
+  rendered    Boolean  @default(false)
+  /// Object key of the raw HTML (content-addressed: pages/<sha256>.html); null when storage is off.
+  storageKey  String?  @map("storage_key")
+  fetchedAt   DateTime @map("fetched_at") @db.Timestamptz(3)
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, url])
+  @@index([contentHash])
+  @@map("pages")
+}

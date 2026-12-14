@@ -1,0 +1,60 @@
+# Lead Engine — global providers. No secrets here: every *_env key names an environment variable.
+# Validated at startup (src/core/config); an invalid file stops the process.
+version: 1
+search:
+  default: serper                 # Decision 0008 (decided 2026-12-11); serpapi and brave are fallbacks
+  fallbacks: [serpapi, brave]     # used only when enabled and their key is set
+  # cost_per_credit_usd: Serper's $50 pack = $0.001/credit; 1 credit per query of up to 10 results, 2 credits for 11-100.
+  # SerpApi bills one search per request (~$0.015 on the $75 plan); Brave ~ $0.005 per request. Update to your plan.
+  providers:
+    serper:  { enabled: true,  api_key_env: SERPER_API_KEY,  max_qps: 5, monthly_budget_usd: 50, cost_per_credit_usd: 0.001 }
+    serpapi: { enabled: false, api_key_env: SERPAPI_API_KEY, max_qps: 2, monthly_budget_usd: 50, cost_per_credit_usd: 0.015 }
+    brave:   { enabled: false, api_key_env: BRAVE_API_KEY,   max_qps: 1, monthly_budget_usd: 50, cost_per_credit_usd: 0.005 }
+discovery:
+  # Hits on these domains are recorded as "listing" (job boards, directories, social) and never crawled.
+  listing_domains:
+    [indeed.com, linkedin.com, glassdoor.com, ziprecruiter.com, monster.com, simplyhired.com, careerbuilder.com,
+     snagajob.com, jooble.org, talent.com, jobs.com, usajobs.gov, google.com, facebook.com, instagram.com, x.com,
+     twitter.com, youtube.com, tiktok.com, reddit.com, quora.com, wikipedia.org, yelp.com, yellowpages.com, bbb.org,
+     mapquest.com, manta.com, bizapedia.com, zoominfo.com, crunchbase.com, dnb.com, salary.com, payscale.com,
+     builtin.com, wellfound.com, upwork.com, craigslist.org, nextdoor.com, thumbtack.com, angi.com]
+  max_queries_per_run: 2000
+  schedules_enabled: false       # turn on after a manual run looks right; schedules spend search credits unattended
+enrichment:                       # Phase 10 placeholders
+  providers:
+    apollo: { enabled: false, api_key_env: APOLLO_API_KEY, credits_per_month: 0 }
+    hunter: { enabled: false, api_key_env: HUNTER_API_KEY, credits_per_month: 0 }
+  email_verification: { provider: null, enabled: false }
+llm_extraction:
+  enabled: true
+  provider: anthropic
+  model_env: EXTRACTION_MODEL
+  api_key_env: ANTHROPIC_API_KEY
+  max_pages_per_company: 6
+  monthly_budget_usd: 50
+outreach:
+  mailchimp: { enabled: false, api_key_env: MAILCHIMP_API_KEY, server_prefix_env: MAILCHIMP_SERVER_PREFIX, opted_in_only: true }   # Decision 0007
+  cold_email: { provider: null, enabled: false, sending_domain: null }   # not planned; owner decision required to enable
+google:
+  oauth_client_id_env: GOOGLE_CLIENT_ID
+  oauth_client_secret_env: GOOGLE_CLIENT_SECRET
+  sheets_service_account_env: GOOGLE_SHEETS_SA_JSON
+auth:
+  allowed_domains: [warehousejobs.com]
+  allowed_emails_env: ADMIN_EMAIL_EXCEPTIONS     # comma-separated; more can be added in the UI
+  super_admins_env: SUPER_ADMIN_EMAILS           # comma-separated
+  session_idle_hours: 12
+  session_absolute_days: 7
+crawler:
+  respect_robots_txt: true        # Decision 0005: must be true
+  user_agent: "LeadEngineBot/1.0 (+https://lead-engine.invalid/bot)"   # replace the URL with your public bot page; production refuses to crawl until you do
+  per_domain_concurrency: 1
+  min_delay_ms: 2000
+  page_timeout_ms: 30000
+  max_response_bytes: 5000000
+  render_js: auto                 # static fetch first; headless (BROWSER_WS_ENDPOINT) only when a page is script-only
+  max_pages_per_site: 6
+  recrawl_after_days: 30
+  site_concurrency: 4
+  max_retries: 4
+  backoff_base_ms: 60000          # 1 min, 2, 4, 8 … on 429/503/timeouts

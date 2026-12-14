@@ -1,86 +1,43 @@
-FROM node:22-alpine AS builder
-ENV NEW_RELIC_NO_CONFIG_FILE=true
-ENV NEW_RELIC_APP_NAME="data-scraper"
-ENV NEW_RELIC_DISTRIBUTED_TRACING_ENABLED=true
-ENV NEW_RELIC_LOG=stdout
+# syntax=docker/dockerfile:1
+# Lead Engine API + worker image. Modeled on openclaw-pilot's Dockerfile (npm + NestJS + Prisma).
+# One image, two processes: `node dist/main.js` (API, default) and `node dist/worker.js` (worker).
 
-# Set working directory
+FROM node:24-alpine AS deps
 WORKDIR /app
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+RUN npm ci
 
-# Install necessary system dependencies for Chromium & Puppeteer
-RUN apk add --no-cache \
-    chromium \
-    nss \
-    freetype \
-    harfbuzz \
-    ca-certificates \
-    ttf-freefont \
-    nodejs \
-    npm \
-    bash \
-    font-noto \
-    font-noto-cjk \
-    font-noto-emoji \
-    msttcorefonts-installer \
-    fontconfig \
-    udev \
-    tzdata
-
-# Set Puppeteer environment variables
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
-
-# Copy package.json and install dependencies
-COPY package*.json ./
-RUN npm install -g pnpm @nestjs/cli
-RUN pnpm install
-
-# Copy application files and build the application
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN pnpm run build
+RUN npx prisma generate
+RUN npm run build
 
-# ---- Stage 2: Create Final Runtime Image ----
-FROM node:22-alpine
-
-# Set working directory
+FROM node:24-alpine AS runner
 WORKDIR /app
+ENV NODE_ENV=production
+RUN apk add --no-cache openssl
 
-# Install runtime dependencies for Chromium & Puppeteer
-RUN apk add --no-cache \
-    chromium \
-    nss \
-    freetype \
-    harfbuzz \
-    ca-certificates \
-    ttf-freefont \
-    nodejs \
-    npm \
-    bash \
-    font-noto \
-    font-noto-cjk \
-    font-noto-emoji \
-    msttcorefonts-installer \
-    fontconfig \
-    udev \
-    tzdata
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
-# Set Puppeteer environment variables
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+COPY --from=build /app/dist ./dist
+# Project and provider YAML is read from disk at boot; the API refuses to start without it.
+COPY --from=build /app/config ./config
+RUN test -f /app/config/providers.yaml
+# Prisma CLI for `prisma migrate deploy` in the entrypoint (dev dependency, copied from the build stage).
+COPY --from=build /app/node_modules/prisma ./node_modules/prisma
+COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=build /app/node_modules/.bin/prisma ./node_modules/.bin/prisma
+COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
+RUN chown -R node:node /app
 
-# Install pnpm and Nest CLI globally
-RUN npm install -g pnpm @nestjs/cli
-
-# Copy built application files from the builder stage
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-
-# Copy configuration files
-COPY tsconfig.json ./
-COPY .env ./
-
-# Expose application port
-EXPOSE 3050
-
-# Set entrypoint for the application
+USER node
+EXPOSE 3000
+ENTRYPOINT ["/entrypoint.sh"]
 CMD ["node", "dist/main.js"]

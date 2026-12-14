@@ -1,0 +1,9 @@
+extends:
+  - recommended
+rules:
+  # The OIDC start/callback routes answer with redirects only.
+  operation-2xx-response: off
+  # Local and placeholder production servers are intentional until the domain is chosen.
+  no-server-example.com: off
+  # Proprietary API: no public license URL.
+  info-license-strict: off
