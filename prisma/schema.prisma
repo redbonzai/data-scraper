@@ -304,6 +304,157 @@ model SearchHit {
   @@map("search_hits")
 }
 
+// ── discovery: target sources and directed searches (Phase 5) ───────────────
+
+enum TargetSourceKind {
+  employer
+  job_board
+
+  @@map("target_source_kind")
+}
+
+enum SourceTermsStatus {
+  unreviewed
+  restricted
+  allowed
+
+  @@map("source_terms_status")
+}
+
+enum SourceSupport {
+  pending
+  supported
+  unsupported
+
+  @@map("source_support")
+}
+
+/// An employer or job board whose openings are read directly. "config" sources mirror the project YAML.
+model TargetSource {
+  id            String              @id @default(uuid()) @db.Uuid
+  projectSlug   String              @map("project_slug")
+  name          String
+  origin        SearchProfileSource
+  kind          TargetSourceKind
+  url           String
+  companyName   String?             @map("company_name")
+  companyDomain String?             @map("company_domain")
+  /// JobAdapterConfig (projects context schema); null until the source check finds one.
+  adapter       Json?
+  /// True when the YAML names the adapter, so the check verifies it instead of looking for one.
+  adapterPinned Boolean             @default(false) @map("adapter_pinned")
+  countries     String[]
+  locations     String[]
+  keywords      String[]
+  schedule      String?
+  active        Boolean             @default(true)
+  termsStatus   SourceTermsStatus   @default(unreviewed) @map("terms_status")
+  termsUrl      String?             @map("terms_url")
+  termsNote     String?             @map("terms_note")
+  /// Who last decided the terms status in the app; such a decision is kept when the YAML is reloaded.
+  termsBy       String?             @map("terms_by")
+  termsAt       DateTime?           @map("terms_at") @db.Timestamptz(3)
+  support       SourceSupport       @default(pending)
+  supportReason String?             @map("support_reason")
+  robots        RobotsDecision      @default(unknown)
+  hasPostedDate Boolean?            @map("has_posted_date")
+  surveyedAt    DateTime?           @map("surveyed_at") @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  runs DirectedRun[]
+  urls SourceUrlCheck[]
+
+  @@unique([projectSlug, name])
+  @@map("target_sources")
+}
+
+model DirectedRun {
+  id            String           @id @default(uuid()) @db.Uuid
+  sourceId      String           @map("source_id") @db.Uuid
+  status        SearchRunStatus  @default(queued)
+  trigger       SearchRunTrigger
+  requestedBy   String?          @map("requested_by")
+  /// Requests to the source's own site, and requests to a metered job API.
+  pagesFetched  Int              @default(0) @map("pages_fetched")
+  apiRequests   Int              @default(0) @map("api_requests")
+  found         Int              @default(0)
+  fresh         Int              @default(0)
+  undated       Int              @default(0)
+  stale         Int              @default(0)
+  notRelevant   Int              @default(0) @map("not_relevant")
+  unchanged     Int              @default(0)
+  blockedRobots Int              @default(0) @map("blocked_robots")
+  note          String?
+  error         String?
+  startedAt     DateTime?        @map("started_at") @db.Timestamptz(3)
+  finishedAt    DateTime?        @map("finished_at") @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  source TargetSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId, createdAt])
+  @@index([status])
+  @@map("directed_runs")
+}
+
+/// Every job URL already looked at, so an interrupted or later run does not read it again until it changes.
+model SourceUrlCheck {
+  sourceId    String   @map("source_id") @db.Uuid
+  url         String
+  /// What the source said about the posting's version (and the filters used), or "".
+  fingerprint String
+  outcome     String
+  checkedAt   DateTime @map("checked_at") @db.Timestamptz(3)
+
+  source TargetSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@id([sourceId, url])
+  @@map("source_url_checks")
+}
+
+// ── jobs: job postings found by directed searches (Phase 5) ──────────────────
+
+/// A relevant opening at a company that could post on the project's site.
+model JobPosting {
+  id              String    @id @default(uuid()) @db.Uuid
+  projectSlug     String    @map("project_slug")
+  /// TargetSource id and name; no FK across contexts.
+  sourceId        String    @map("source_id") @db.Uuid
+  sourceName      String    @map("source_name")
+  externalId      String    @map("external_id")
+  url             String
+  canonicalUrl    String    @map("canonical_url")
+  title           String
+  companyName     String?   @map("company_name")
+  companyDomain   String?   @map("company_domain")
+  city            String?
+  state           String?
+  country         String?
+  /// Posted date in the project's time zone; null when the source gives none.
+  postedOn        DateTime? @map("posted_on") @db.Date
+  /// "Last updated" from sources without a posted date. Never used as the posted date.
+  sourceUpdatedOn DateTime? @map("source_updated_on") @db.Date
+  employmentType  String?   @map("employment_type")
+  excerpt         String?
+  contactName     String?   @map("contact_name")
+  contactEmail    String?   @map("contact_email")
+  contactPhone    String?   @map("contact_phone")
+  score           Float
+  adapter         String
+  runId           String    @map("run_id") @db.Uuid
+  firstSeenAt     DateTime  @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt      DateTime  @map("last_seen_at") @db.Timestamptz(3)
+
+  hiringContact HiringContact?
+
+  @@unique([projectSlug, canonicalUrl])
+  @@unique([sourceId, externalId])
+  @@index([projectSlug, postedOn])
+  @@index([companyDomain])
+  @@map("job_postings")
+}
+
 // ── crawling: sites and fetched pages (Phase 3) ─────────────────────────────
 enum SiteStatus {
   pending
@@ -487,6 +638,8 @@ enum ContactPointType {
 
 enum LeadSource {
   scrape
+  /// Named on a job posting (Task 5.3).
+  posting
   llm
   csv
   extension
@@ -620,4 +773,72 @@ model Contact {
 
   @@unique([companyId, name])
   @@map("contacts")
+}
+
+// ── Phase 5: enrichment (Task 5.3) ──────────────────────────────────────────
+
+/// One call to an enrichment provider, kept as a cache and as the record of credits spent.
+model EnrichmentLookup {
+  id        String   @id @default(uuid()) @db.Uuid
+  provider  String
+  /// people_search (free) or reveal (credits).
+  kind      String
+  /// What was asked: a search fingerprint, or the provider's person id.
+  key       String
+  result    Json
+  credits   Int      @default(0)
+  /// The directed run whose posting caused the lookup, when there is one.
+  runId     String?  @map("run_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([provider, kind, key, createdAt])
+  @@index([provider, createdAt])
+  @@index([runId])
+  @@map("enrichment_lookups")
+}
+
+// ── Phase 5: jobs — the hiring contact for each posting (Task 5.3) ───────────
+
+enum HiringContactStatus {
+  found
+  none
+
+  @@map("hiring_contact_status")
+}
+
+enum HiringContactSource {
+  posting
+  site
+  enrichment
+  inbox
+
+  @@map("hiring_contact_source")
+}
+
+model HiringContact {
+  postingId   String               @id @map("posting_id") @db.Uuid
+  status      HiringContactStatus
+  source      HiringContactSource?
+  name        String?
+  title       String?
+  email       String?
+  /// The provider's verification status for an enrichment email (verified only are used).
+  emailStatus String?              @map("email_status")
+  phone       String?
+  /// Lead Engine company and person (leads context); no FK across contexts.
+  companyId   String?              @map("company_id") @db.Uuid
+  contactId   String?              @map("contact_id") @db.Uuid
+  /// Why no contact was found, or what was tried, in words for the admin.
+  reason      String?
+  credits     Int                  @default(0)
+  /// Steps tried, in order, with their outcome.
+  steps       Json                 @default("[]")
+  resolvedAt  DateTime             @map("resolved_at") @db.Timestamptz(3)
+
+  posting JobPosting @relation(fields: [postingId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([email])
+  @@index([phone])
+  @@map("hiring_contacts")
 }

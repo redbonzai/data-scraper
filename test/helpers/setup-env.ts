@@ -12,3 +12,5 @@ process.env.DATABASE_URL ??= "postgresql://unit:unit@127.0.0.1:1/unit_tests_neve
 process.env.QUEUE_PREFIX = "le-test";
 // Offline search provider; no paid API calls from tests.
 process.env.SEARCH_FAKE = "true";
+// Fake Apollo: tests never spend enrichment credits, even when .env holds a real APOLLO_API_KEY.
+process.env.ENRICHMENT_FAKE = "true";

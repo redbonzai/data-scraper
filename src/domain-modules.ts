@@ -6,6 +6,7 @@ import { DataExchangeModule } from "@domains/data-exchange";
 import { DiscoveryModule, DiscoveryWorkerModule } from "@domains/discovery";
 import { EnrichmentModule } from "@domains/enrichment";
 import { ExtractionModule, ExtractionWorkerModule } from "@domains/extraction";
+import { JobsModule, JobsWorkerModule } from "@domains/jobs";
 import { LeadsModule, LeadsWorkerModule } from "@domains/leads";
 import { PipelineModule } from "@domains/pipeline";
 import { ProjectsModule } from "@domains/projects";
@@ -19,6 +20,7 @@ export const DOMAIN_MODULES = [
   CrawlingModule,
   ExtractionModule,
   LeadsModule,
+  JobsModule,
   ComplianceModule,
   ReportingModule,
   PipelineModule,
@@ -33,4 +35,5 @@ export const WORKER_MODULES = [
   CrawlingWorkerModule,
   ExtractionWorkerModule,
   LeadsWorkerModule,
+  JobsWorkerModule,
 ];

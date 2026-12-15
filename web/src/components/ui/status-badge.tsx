@@ -22,12 +22,18 @@ const TONES: Record<string, Tone> = {
   partially_disallowed: "warn",
   disallowed: "bad",
   unknown: "neutral",
+  supported: "good",
+  unsupported: "bad",
+  fresh: "good",
+  undated: "warn",
+  stale: "neutral",
 };
 
 const LABELS: Record<string, string> = {
   stopped_budget: "budget reached",
   below_threshold: "below threshold",
   partially_disallowed: "partly disallowed",
+  undated: "no posted date",
 };
 
 /** One badge style for run, site, hit and robots states so the screens read the same way. */

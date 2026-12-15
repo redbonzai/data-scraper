@@ -3,6 +3,15 @@ import { z } from "zod";
 const envName = z.string().regex(/^[A-Z][A-Z0-9_]*$/, "must be an environment variable name");
 const domain = z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i, "must be a domain");
 
+function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const stageName = z.string().min(1).max(60);
 
 const customField = z
@@ -49,6 +58,67 @@ const searchProfile = z
   })
   .strict();
 
+const httpUrl = z.url({ protocol: /^https?$/ });
+const board = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/, "must be the board or company id from the URL");
+
+/**
+ * How a target source is read (Decision 0014). `jooble`, `greenhouse`, `lever` and `smartrecruiters` are published
+ * APIs; `jibe` and `job_pages` read the source's own public careers site through the robots-aware fetcher.
+ */
+export const jobAdapterSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("jooble"),
+      /** Only postings by these companies (exact names, ignoring Inc/LLC); empty = any company. */
+      company_names: z.array(z.string().min(2)).default([]),
+    })
+    .strict(),
+  z.object({ type: z.literal("jibe"), base_url: httpUrl }).strict(),
+  z
+    .object({
+      type: z.literal("job_pages"),
+      sitemaps: z.array(httpUrl).max(20).default([]),
+      /** Pages that list jobs, for sites without a job sitemap. */
+      list_pages: z.array(httpUrl).max(20).default([]),
+      /** Text every job page URL contains, e.g. "/job/". */
+      url_contains: z.string().min(2).max(100),
+    })
+    .strict(),
+  z.object({ type: z.literal("greenhouse"), board }).strict(),
+  z.object({ type: z.literal("lever"), board }).strict(),
+  z.object({ type: z.literal("smartrecruiters"), board }).strict(),
+]);
+export type JobAdapterConfig = z.infer<typeof jobAdapterSchema>;
+
+const targetSource = z
+  .object({
+    name: z.string().min(1).max(120),
+    kind: z.enum(["employer", "job_board"]),
+    url: httpUrl,
+    /** Omit to let the source check work it out. */
+    adapter: jobAdapterSchema.optional(),
+    company: z
+      .object({ name: z.string().min(1), domain })
+      .strict()
+      .optional(),
+    countries: z.array(z.string().regex(/^[A-Z]{2}$/)).default(["US"]),
+    /** States or cities; empty = everywhere in `countries`. */
+    locations: z.array(z.string().min(2)).default([]),
+    /** Replaces directed_searches.title_keywords for this source. */
+    keywords: z.array(z.string().min(2)).default([]),
+    schedule: z.string().nullable().default(null),
+    /** restricted = the site's terms prohibit automated collection: never read until a super admin clears it. */
+    terms: z
+      .object({
+        status: z.enum(["unreviewed", "restricted", "allowed"]),
+        url: httpUrl.nullable().default(null),
+        note: z.string().max(500).nullable().default(null),
+      })
+      .strict()
+      .default({ status: "unreviewed", url: null, note: null }),
+  })
+  .strict();
+
 /** Schema for config/projects/<slug>.yaml. One file per onboarded site. */
 export const projectConfigSchema = z
   .object({
@@ -87,6 +157,44 @@ export const projectConfigSchema = z
         },
       ),
     search_profiles: z.array(searchProfile).default([]),
+    directed_searches: z
+      .object({
+        timezone: z
+          .string()
+          .refine(isTimeZone, { message: "must be an IANA time zone like America/Chicago" }),
+        /** Calendar days that count as fresh, today included. */
+        max_age_days: z.number().int().min(1).max(30),
+        /** A posting is relevant when its title names one of these; empty = relevance.keywords_positive. */
+        title_keywords: z.array(z.string().min(2)).max(50).default([]),
+        /** A title naming one of these is never relevant, whatever else it says. */
+        title_excludes: z.array(z.string().min(2)).max(50).default([]),
+      })
+      .strict()
+      .default({ timezone: "America/Chicago", max_age_days: 7, title_keywords: [], title_excludes: [] }),
+    /** Task 5.3: who to look for at an employer when a posting names no contact, most wanted first. */
+    hiring_contacts: z
+      .object({
+        titles: z.array(z.string().min(2)).min(1).max(30),
+      })
+      .strict()
+      .default({
+        titles: [
+          "recruiter",
+          "talent acquisition",
+          "hr manager",
+          "human resources manager",
+          "hr business partner",
+          "staffing manager",
+          "warehouse manager",
+          "operations manager",
+        ],
+      }),
+    target_sources: z
+      .array(targetSource)
+      .default([])
+      .refine((t) => new Set(t.map((x) => x.name)).size === t.length, {
+        message: "target source names must be unique",
+      }),
     relevance: z
       .object({
         keywords_positive: z.array(z.string().min(1)).min(1),

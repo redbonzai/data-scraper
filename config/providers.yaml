@@ -20,11 +20,21 @@ discovery:
      builtin.com, wellfound.com, upwork.com, craigslist.org, nextdoor.com, thumbtack.com, angi.com]
   max_queries_per_run: 2000
   schedules_enabled: false       # turn on after a manual run looks right; schedules spend search credits unattended
-enrichment:                       # Phase 10 placeholders
+  max_pages_per_directed_run: 200 # job pages read per run from one source's site; the next run continues from there
+job_feeds:                        # official job APIs for directed searches (Decision 0014)
+  # Free Jooble plan: 100 requests a day per key, reset at midnight UTC. Raise these if Jooble raises your limit.
+  jooble: { enabled: true, api_key_env: JOOBLE_API_KEY, max_requests_per_day: 100, max_requests_per_run: 20 }
+enrichment:
   providers:
-    apollo: { enabled: false, api_key_env: APOLLO_API_KEY, credits_per_month: 0 }
+    # Basic plan: 30,000 credits a year. People search is free; revealing a work email costs about 1 credit.
+    # credits_per_month is our own cap: lookups stop for the month once it is reached.
+    apollo: { enabled: true, api_key_env: APOLLO_API_KEY, credits_per_month: 2000 }
     hunter: { enabled: false, api_key_env: HUNTER_API_KEY, credits_per_month: 0 }
   email_verification: { provider: null, enabled: false }
+  hiring_contacts:
+    provider: apollo
+    cache_days: 30                # people searches and resolved contacts are reused for this long
+    max_reveals_per_posting: 2    # credits spent on one posting at most (unverified emails are skipped)
 llm_extraction:
   enabled: true
   provider: anthropic

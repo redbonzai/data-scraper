@@ -82,12 +82,56 @@
         },
         "schedules_enabled": {
           "type": "boolean"
+        },
+        "max_pages_per_directed_run": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 2000
         }
       },
       "required": [
         "listing_domains",
         "max_queries_per_run",
-        "schedules_enabled"
+        "schedules_enabled",
+        "max_pages_per_directed_run"
+      ],
+      "additionalProperties": false
+    },
+    "job_feeds": {
+      "type": "object",
+      "properties": {
+        "jooble": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "api_key_env": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            },
+            "max_requests_per_day": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "max_requests_per_run": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "enabled",
+            "api_key_env",
+            "max_requests_per_day",
+            "max_requests_per_run"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "jooble"
       ],
       "additionalProperties": false
     },
@@ -139,6 +183,35 @@
           "required": [
             "provider",
             "enabled"
+          ],
+          "additionalProperties": false
+        },
+        "hiring_contacts": {
+          "default": {
+            "provider": "apollo",
+            "cache_days": 30,
+            "max_reveals_per_posting": 2
+          },
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "cache_days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            },
+            "max_reveals_per_posting": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            }
+          },
+          "required": [
+            "provider",
+            "cache_days",
+            "max_reveals_per_posting"
           ],
           "additionalProperties": false
         }
@@ -401,6 +474,7 @@
     "version",
     "search",
     "discovery",
+    "job_feeds",
     "enrichment",
     "llm_extraction",
     "outreach",

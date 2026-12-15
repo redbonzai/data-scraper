@@ -5,7 +5,7 @@ import type { ProvidersConfig } from "./providers.schema.js";
 export const PROVIDERS_CONFIG = Symbol("PROVIDERS_CONFIG");
 
 export interface ProviderStatus {
-  category: "search" | "enrichment" | "llm" | "outreach" | "google";
+  category: "search" | "job_feed" | "enrichment" | "llm" | "outreach" | "google";
   name: string;
   enabled: boolean;
   default: boolean;
@@ -44,6 +44,13 @@ export class ProvidersConfigService {
         keyConfigured: has(p.api_key_env),
       });
     }
+    out.push({
+      category: "job_feed",
+      name: "jooble",
+      enabled: c.job_feeds.jooble.enabled,
+      default: false,
+      keyConfigured: has(c.job_feeds.jooble.api_key_env),
+    });
     for (const [name, p] of Object.entries(c.enrichment.providers)) {
       out.push({
         category: "enrichment",

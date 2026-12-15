@@ -297,3 +297,123 @@ export interface BackfillResult extends BackfillPlan {
   queuedCrawls: number;
   queuedReads: number;
 }
+
+export type SourceTermsStatus = "unreviewed" | "restricted" | "allowed";
+
+export interface TargetSource {
+  id: string;
+  projectSlug: string;
+  origin: "config" | "ui";
+  name: string;
+  kind: "employer" | "job_board";
+  url: string;
+  companyName: string | null;
+  companyDomain: string | null;
+  countries: string[];
+  locations: string[];
+  keywords: string[];
+  schedule: string | null;
+  active: boolean;
+  adapter: { type: string; [k: string]: unknown } | null;
+  adapterPinned: boolean;
+  termsStatus: SourceTermsStatus;
+  termsUrl: string | null;
+  termsNote: string | null;
+  termsBy: string | null;
+  termsAt: string | null;
+  support: "pending" | "supported" | "unsupported";
+  supportReason: string | null;
+  robots: RobotsDecision;
+  hasPostedDate: boolean | null;
+  surveyedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DirectedRun {
+  id: string;
+  sourceId: string;
+  sourceName: string;
+  projectSlug: string;
+  status: SearchRunStatus;
+  trigger: "manual" | "schedule";
+  requestedBy: string | null;
+  pagesFetched: number;
+  apiRequests: number;
+  found: number;
+  fresh: number;
+  undated: number;
+  stale: number;
+  notRelevant: number;
+  unchanged: number;
+  blockedRobots: number;
+  note: string | null;
+  error: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+}
+
+export type Freshness = "fresh" | "undated" | "stale";
+
+export interface JobPosting {
+  id: string;
+  projectSlug: string;
+  sourceId: string;
+  sourceName: string;
+  externalId: string;
+  url: string;
+  title: string;
+  companyName: string | null;
+  companyDomain: string | null;
+  companyId: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  postedOn: string | null;
+  sourceUpdatedOn: string | null;
+  freshness: Freshness;
+  employmentType: string | null;
+  excerpt: string | null;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  score: number;
+  adapter: string;
+  runId: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  /** Who to contact about the posting (Task 5.3); null until looked up. */
+  hiringContact: HiringContact | null;
+}
+
+export type HiringContactSource = "posting" | "site" | "enrichment" | "inbox";
+
+export interface HiringContact {
+  postingId: string;
+  status: "found" | "none";
+  source: HiringContactSource | null;
+  name: string | null;
+  title: string | null;
+  email: string | null;
+  emailStatus: string | null;
+  phone: string | null;
+  companyId: string | null;
+  contactId: string | null;
+  reason: string | null;
+  credits: number;
+  steps: string[];
+  resolvedAt: string;
+}
+
+export interface EnrichmentUsage {
+  provider: string;
+  enabled: boolean;
+  configured: boolean;
+  usingFake: boolean;
+  creditsPerMonth: number;
+  usedThisMonth: number;
+  remaining: number;
+  monthStart: string;
+  byRun: { runId: string; credits: number }[];
+}

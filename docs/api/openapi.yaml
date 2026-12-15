@@ -33,7 +33,9 @@ tags:
 - name: Projects
   description: Onboarded sites and their YAML config (projects)
 - name: Discovery
-  description: Search profiles, runs and hits (discovery)
+  description: Search profiles, runs and hits; target sources and directed searches (discovery)
+- name: Jobs
+  description: Job postings found by directed searches (jobs)
 - name: Crawling
   description: Sites and fetched pages (crawling)
 - name: Extraction
@@ -831,6 +833,456 @@ paths:
                 required:
                 - data
                 - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/projects/{slug}/target-sources:
+    get:
+      tags:
+      - Discovery
+      operationId: listTargetSources
+      x-implemented: true
+      summary: Employers and job boards read by directed searches
+      x-phase: 5
+      x-context: discovery
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TargetSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+      - Discovery
+      operationId: createTargetSource
+      x-implemented: true
+      summary: Add a source; the worker then checks how it can be read
+      x-phase: 5
+      x-context: discovery
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        description: Project slug, e.g. `warehousejobs`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTargetSource'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/target-sources/{id}:
+    get:
+      tags:
+      - Discovery
+      operationId: getTargetSource
+      x-implemented: true
+      summary: Get a source
+      x-phase: 5
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Discovery
+      operationId: updateTargetSource
+      x-implemented: true
+      summary: Edit a source (sources from YAML only allow `active`)
+      x-phase: 5
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTargetSource'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/target-sources/{id}/check:
+    post:
+      tags:
+      - Discovery
+      operationId: checkTargetSource
+      x-implemented: true
+      summary: Check again whether the source can be read
+      x-phase: 5
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/target-sources/{id}/terms:
+    put:
+      tags:
+      - Discovery
+      operationId: setTargetSourceTerms
+      x-implemented: true
+      summary: Record what was decided about the site's terms
+      x-phase: 5
+      x-context: discovery
+      x-requires: super_admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetSourceTerms'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetSource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/target-sources/{id}/runs:
+    post:
+      tags:
+      - Discovery
+      operationId: runTargetSource
+      x-implemented: true
+      summary: Start a directed search now
+      x-phase: 5
+      x-context: discovery
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectedRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/directed-runs:
+    get:
+      tags:
+      - Discovery
+      operationId: listDirectedRuns
+      x-implemented: true
+      summary: Directed search history
+      x-phase: 5
+      x-context: discovery
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: projectSlug
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sourceId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DirectedRun'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/job-postings:
+    get:
+      tags:
+      - Jobs
+      operationId: listJobPostings
+      x-implemented: true
+      summary: Job postings found by directed searches, newest first
+      x-phase: 5
+      x-context: jobs
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: projectSlug
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: freshness
+        in: query
+        required: false
+        description: 'Default fresh: posted in the last 7 calendar days, today included'
+        schema:
+          type: string
+          enum:
+          - fresh
+          - undated
+          - stale
+          - all
+      - name: sourceId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: company
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: location
+        in: query
+        required: false
+        description: 'City, or two-letter state'
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: hasContact
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: hiringContact
+        in: query
+        required: false
+        description: found / none = looked up with that result; pending = not looked up yet
+        schema:
+          type: string
+          enum:
+          - found
+          - none
+          - pending
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/JobPosting'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/job-postings/hiring-contacts:
+    post:
+      tags:
+      - Jobs
+      operationId: findHiringContacts
+      x-implemented: true
+      x-phase: 5
+      x-context: jobs
+      summary: Find hiring contacts for fresh postings
+      description: Queues the hiring-contact search for every fresh posting in the project that has none yet (or one older
+        than the cache period). The worker spends Apollo credits within the monthly cap.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                projectSlug:
+                  type: string
+              required:
+              - projectSlug
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queued:
+                    type: integer
+                required:
+                - queued
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/job-postings/{id}:
+    get:
+      tags:
+      - Jobs
+      operationId: getJobPosting
+      x-implemented: true
+      summary: Get a job posting
+      x-phase: 5
+      x-context: jobs
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPosting'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/job-postings/{id}/hiring-contact:
+    post:
+      tags:
+      - Jobs
+      operationId: findHiringContact
+      x-implemented: true
+      x-phase: 5
+      x-context: jobs
+      summary: Find the hiring contact for one posting now
+      description: Runs the search again for this posting (posting, company site, Apollo, company inbox) and returns the posting.
+        May spend Apollo credits.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPosting'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -2605,6 +3057,26 @@ paths:
                 items:
                   $ref: '#/components/schemas/LocationListSummary'
         '401': *id002
+  /v1/enrichment/usage:
+    get:
+      tags:
+      - Enrichment
+      operationId: getEnrichmentUsage
+      x-implemented: true
+      x-phase: 5
+      x-context: enrichment
+      summary: Enrichment credits used this month
+      description: Credits spent with the hiring-contact provider (Apollo) this calendar month (UTC) against the cap in providers.yaml,
+        and which directed runs spent them.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrichmentUsage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 components:
   securitySchemes:
     sessionCookie:
@@ -3016,6 +3488,7 @@ components:
           type: string
           enum:
           - search
+          - job_feed
           - enrichment
           - llm
           - outreach
@@ -3150,6 +3623,437 @@ components:
       required:
       - name
       - queries
+    TargetSource:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectSlug:
+          type: string
+        origin:
+          type: string
+          enum:
+          - config
+          - ui
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - employer
+          - job_board
+        url:
+          type: string
+          description: 'The careers site or job board address'
+        companyName:
+          type: string
+          nullable: true
+        companyDomain:
+          type: string
+          nullable: true
+        countries:
+          type: array
+          items:
+            type: string
+        locations:
+          type: array
+          items:
+            type: string
+          description: 'States or cities; empty = everywhere in the countries'
+        keywords:
+          type: array
+          items:
+            type: string
+          description: 'Title keywords; empty = the project list'
+        schedule:
+          type: string
+          nullable: true
+          description: 'Cron in UTC; null = on demand'
+        active:
+          type: boolean
+        adapter:
+          type: object
+          additionalProperties: true
+          nullable: true
+          description: 'How the source is read; null until a check finds a way'
+        adapterPinned:
+          type: boolean
+        termsStatus:
+          type: string
+          enum:
+          - unreviewed
+          - restricted
+          - allowed
+          description: 'restricted sources are never read'
+        termsUrl:
+          type: string
+          nullable: true
+        termsNote:
+          type: string
+          nullable: true
+        termsBy:
+          type: string
+          nullable: true
+        termsAt:
+          type: string
+          format: date-time
+          nullable: true
+        support:
+          type: string
+          enum:
+          - pending
+          - supported
+          - unsupported
+        supportReason:
+          type: string
+          nullable: true
+        robots:
+          type: string
+          enum:
+          - allowed
+          - partially_disallowed
+          - disallowed
+          - unknown
+        hasPostedDate:
+          type: boolean
+          nullable: true
+        surveyedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - projectSlug
+      - origin
+      - name
+      - kind
+      - url
+      - companyName
+      - companyDomain
+      - countries
+      - locations
+      - keywords
+      - schedule
+      - active
+      - adapter
+      - adapterPinned
+      - termsStatus
+      - termsUrl
+      - termsNote
+      - termsBy
+      - termsAt
+      - support
+      - supportReason
+      - robots
+      - hasPostedDate
+      - surveyedAt
+      - createdAt
+      - updatedAt
+    CreateTargetSource:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - employer
+          - job_board
+        url:
+          type: string
+          description: 'The careers site or job board address'
+        companyName:
+          type: string
+          nullable: true
+        companyDomain:
+          type: string
+          nullable: true
+        countries:
+          type: array
+          items:
+            type: string
+        locations:
+          type: array
+          items:
+            type: string
+          description: 'States or cities; empty = everywhere in the countries'
+        keywords:
+          type: array
+          items:
+            type: string
+          description: 'Title keywords; empty = the project list'
+        schedule:
+          type: string
+          nullable: true
+          description: 'Cron in UTC; null = on demand'
+        active:
+          type: boolean
+      required:
+      - name
+      - url
+    UpdateTargetSource:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - employer
+          - job_board
+        url:
+          type: string
+          description: 'The careers site or job board address'
+        companyName:
+          type: string
+          nullable: true
+        companyDomain:
+          type: string
+          nullable: true
+        countries:
+          type: array
+          items:
+            type: string
+        locations:
+          type: array
+          items:
+            type: string
+          description: 'States or cities; empty = everywhere in the countries'
+        keywords:
+          type: array
+          items:
+            type: string
+          description: 'Title keywords; empty = the project list'
+        schedule:
+          type: string
+          nullable: true
+          description: 'Cron in UTC; null = on demand'
+        active:
+          type: boolean
+    TargetSourceTerms:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - unreviewed
+          - restricted
+          - allowed
+        note:
+          type: string
+          nullable: true
+          description: 'Required when status is allowed'
+      required:
+      - status
+    DirectedRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceId:
+          type: string
+          format: uuid
+        sourceName:
+          type: string
+        projectSlug:
+          type: string
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - completed
+          - stopped_budget
+          - failed
+        trigger:
+          type: string
+          enum:
+          - manual
+          - schedule
+        requestedBy:
+          type: string
+          nullable: true
+        pagesFetched:
+          type: integer
+        apiRequests:
+          type: integer
+          description: 'Requests counted against a job API limit (Jooble)'
+        found:
+          type: integer
+        fresh:
+          type: integer
+        undated:
+          type: integer
+        stale:
+          type: integer
+        notRelevant:
+          type: integer
+        unchanged:
+          type: integer
+        blockedRobots:
+          type: integer
+        note:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - sourceId
+      - sourceName
+      - projectSlug
+      - status
+      - trigger
+      - requestedBy
+      - pagesFetched
+      - apiRequests
+      - found
+      - fresh
+      - undated
+      - stale
+      - notRelevant
+      - unchanged
+      - blockedRobots
+      - note
+      - error
+      - startedAt
+      - finishedAt
+      - createdAt
+    JobPosting:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectSlug:
+          type: string
+        sourceId:
+          type: string
+          format: uuid
+        sourceName:
+          type: string
+        externalId:
+          type: string
+        url:
+          type: string
+        title:
+          type: string
+        companyName:
+          type: string
+          nullable: true
+        companyDomain:
+          type: string
+          nullable: true
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        postedOn:
+          type: string
+          format: date
+          nullable: true
+        sourceUpdatedOn:
+          type: string
+          format: date
+          nullable: true
+          description: 'Last updated, from sources with no posted date'
+        freshness:
+          type: string
+          enum:
+          - fresh
+          - undated
+          - stale
+        employmentType:
+          type: string
+          nullable: true
+        excerpt:
+          type: string
+          nullable: true
+        contactName:
+          type: string
+          nullable: true
+        contactEmail:
+          type: string
+          nullable: true
+        contactPhone:
+          type: string
+          nullable: true
+        score:
+          type: number
+        adapter:
+          type: string
+        runId:
+          type: string
+          format: uuid
+        firstSeenAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        hiringContact:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/HiringContact'
+          nullable: true
+          description: Null until looked up
+      required:
+      - id
+      - projectSlug
+      - sourceId
+      - sourceName
+      - externalId
+      - url
+      - title
+      - companyName
+      - companyDomain
+      - companyId
+      - city
+      - state
+      - country
+      - postedOn
+      - sourceUpdatedOn
+      - freshness
+      - employmentType
+      - excerpt
+      - contactName
+      - contactEmail
+      - contactPhone
+      - score
+      - adapter
+      - runId
+      - firstSeenAt
+      - lastSeenAt
+      - hiringContact
     SearchRun:
       type: object
       properties:
@@ -4761,3 +5665,116 @@ components:
         required:
         - queuedCrawls
         - queuedReads
+    HiringContact:
+      type: object
+      description: 'Who to contact about a posting (Task 5.3), found in order: the posting, the company site, Apollo, a company
+        inbox or main phone.'
+      properties:
+        postingId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - found
+          - none
+        source:
+          type: string
+          nullable: true
+          enum:
+          - posting
+          - site
+          - enrichment
+          - inbox
+        name:
+          type: string
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        emailStatus:
+          type: string
+          nullable: true
+          description: Provider verification status; only verified Apollo emails are used
+        phone:
+          type: string
+          nullable: true
+        companyId:
+          type: string
+          nullable: true
+          format: uuid
+        contactId:
+          type: string
+          nullable: true
+          format: uuid
+        reason:
+          type: string
+          nullable: true
+          description: Why no contact was found, or what Apollo said when the fallback was used
+        credits:
+          type: integer
+          description: Enrichment credits spent on this posting
+        steps:
+          type: array
+          items:
+            type: string
+          description: What was tried, in order
+        resolvedAt:
+          type: string
+          format: date-time
+      required:
+      - postingId
+      - status
+      - source
+      - reason
+      - credits
+      - steps
+      - resolvedAt
+    EnrichmentUsage:
+      type: object
+      properties:
+        provider:
+          type: string
+        enabled:
+          type: boolean
+        configured:
+          type: boolean
+          description: Enabled and the API key is set (or the fake is on)
+        usingFake:
+          type: boolean
+        creditsPerMonth:
+          type: integer
+          description: Our monthly cap (providers.yaml)
+        usedThisMonth:
+          type: integer
+        remaining:
+          type: integer
+        monthStart:
+          type: string
+          format: date-time
+        byRun:
+          type: array
+          items:
+            type: object
+            properties:
+              runId:
+                type: string
+                format: uuid
+              credits:
+                type: integer
+            required:
+            - runId
+            - credits
+      required:
+      - provider
+      - enabled
+      - configured
+      - usingFake
+      - creditsPerMonth
+      - usedThisMonth
+      - remaining
+      - monthStart
+      - byRun

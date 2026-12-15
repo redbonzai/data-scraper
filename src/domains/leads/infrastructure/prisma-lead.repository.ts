@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService, type Tx } from "@core/database";
 import type { Prisma } from "@core/database/prisma-client";
 import type { CompanyDraft, Provenance } from "../domain/company-draft.js";
+import type { HiringContactInput, HiringOptions } from "../domain/hiring.js";
 import type {
   CompanyFilter,
   CompanySummary,
@@ -358,6 +359,14 @@ export class PrismaLeadRepository extends LeadRepository {
     };
   }
 
+  async companyIdsByDomain(domains: string[]): Promise<Map<string, string>> {
+    const rows = await this.prisma.company.findMany({
+      where: { domain: { in: domains } },
+      select: { id: true, domain: true },
+    });
+    return new Map(rows.map((r) => [r.domain!, r.id]));
+  }
+
   async listContacts(
     f: ContactFilter,
     skip: number,
@@ -408,5 +417,120 @@ export class PrismaLeadRepository extends LeadRepository {
       provenance: c.provenance as unknown as Provenance[],
       createdAt: c.createdAt,
     };
+  }
+
+  async hiringOptions(domain: string): Promise<HiringOptions | null> {
+    const c = await this.prisma.company.findUnique({
+      where: { domain },
+      select: {
+        id: true,
+        name: true,
+        contacts: { where: { suppressed: false }, select: { id: true, name: true, title: true } },
+        contactPoints: {
+          where: { suppressed: false, type: { in: ["email", "phone"] } },
+          select: { type: true, value: true, role: true, contactId: true, confidence: true },
+          orderBy: [{ confidence: "desc" }, { value: "asc" }],
+        },
+      },
+    });
+    if (!c) return null;
+    const points = c.contactPoints;
+    const of = (contactId: string, type: "email" | "phone") =>
+      points.find((p) => p.contactId === contactId && p.type === type)?.value ?? null;
+    const shared = points.filter((p) => p.contactId === null);
+    return {
+      companyId: c.id,
+      companyName: c.name,
+      people: c.contacts.flatMap((p) => {
+        const email = of(p.id, "email");
+        return email
+          ? [{ contactId: p.id, name: p.name, title: p.title, email, phone: of(p.id, "phone") }]
+          : [];
+      }),
+      hiringInboxes: shared.filter((p) => p.type === "email" && p.role === "hiring").map((p) => p.value),
+      generalInboxes: shared.filter((p) => p.type === "email" && p.role === "general").map((p) => p.value),
+      phone: shared.find((p) => p.type === "phone" && p.role !== "fax")?.value ?? null,
+    };
+  }
+
+  async saveHiringContact(
+    input: HiringContactInput,
+    policy: { region: string | null; personalData: "full" | "generic_inboxes_only" },
+    suppressed: { email: boolean; phone: boolean; domain: boolean },
+    at: Date,
+  ): Promise<{ companyId: string; contactId: string | null }> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`company:${input.domain}`}))`;
+      const existing = await tx.company.findUnique({ where: { domain: input.domain }, select: { id: true } });
+      const companyId =
+        existing?.id ??
+        (
+          await tx.company.create({
+            data: {
+              name: input.companyName,
+              domain: input.domain,
+              country: input.country,
+              region: policy.region,
+              personalData: policy.personalData,
+              firstFoundAt: at,
+            },
+            select: { id: true },
+          })
+        ).id;
+      await tx.companyProject.createMany({
+        data: [{ companyId, projectSlug: input.projectSlug }],
+        skipDuplicates: true,
+      });
+
+      // Named people only where the region policy keeps them (Decision 0006).
+      const keepPerson = policy.personalData === "full" && !!input.name;
+      let contactId: string | null = null;
+      if (keepPerson) {
+        const row = await tx.contact.upsert({
+          where: { companyId_name: { companyId, name: input.name! } },
+          create: {
+            companyId,
+            name: input.name!,
+            title: input.title,
+            linkedinUrl: input.linkedinUrl,
+            country: input.country,
+            source: input.source,
+            suppressed: suppressed.domain || suppressed.email,
+            provenance: json([input.provenance]),
+          },
+          update: {
+            title: input.title ?? undefined,
+            linkedinUrl: input.linkedinUrl ?? undefined,
+            ...(suppressed.domain || suppressed.email ? { suppressed: true } : {}),
+          },
+        });
+        contactId = row.id;
+      }
+      const point = async (type: "email" | "phone", value: string | null, isSuppressed: boolean) => {
+        if (!value) return;
+        await tx.companyContactPoint.upsert({
+          where: { companyId_type_value: { companyId, type, value } },
+          create: {
+            companyId,
+            contactId,
+            type,
+            value,
+            role: "hiring",
+            confidence: input.provenance.confidence,
+            suppressed: isSuppressed || suppressed.domain,
+            source: input.source,
+            provenance: json([input.provenance]),
+          },
+          update: {
+            contactId: contactId ?? undefined,
+            ...(isSuppressed || suppressed.domain ? { suppressed: true } : {}),
+          },
+        });
+      };
+      // A person's email is personal data: kept only with the person.
+      if (keepPerson) await point("email", input.email, suppressed.email);
+      await point("phone", input.phone, suppressed.phone);
+      return { companyId, contactId };
+    });
   }
 }

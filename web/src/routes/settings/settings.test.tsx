@@ -124,12 +124,33 @@ describe("settings", () => {
           { category: "email_finder", name: "hunter", enabled: false, default: false, keyConfigured: false },
         ],
       },
+      "/v1/enrichment/usage": { status: 200, body: { provider: "apollo", enabled: true, configured: true, usingFake: false, creditsPerMonth: 2000, usedThisMonth: 1900, remaining: 100, monthStart: "2026-12-01T00:00:00Z", byRun: [{ runId: "8f2c1a9e-0000-4000-8000-000000000001", credits: 40 }] } },
     });
     renderAt("/settings/providers");
     expect(await screen.findByText("Missing")).toBeInTheDocument();
     expect(screen.getByText("Set")).toBeInTheDocument();
     expect(screen.getByText("Not needed")).toBeInTheDocument();
     expect(screen.getByText("email finder")).toBeInTheDocument();
+    const credits = await screen.findByRole("region", { name: "Apollo credits" }).catch(() => screen.getByLabelText("Apollo credits"));
+    expect(within(credits).getByText("1,900")).toBeInTheDocument();
+    expect(within(credits).getByText(/of 2,000 used this month · 100 left/)).toBeInTheDocument();
+    expect(within(credits).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "95");
+    expect(within(credits).getByText("8f2c1a9e")).toBeInTheDocument();
+  });
+
+  it("explains when Apollo is fake, unconfigured or unreachable", async () => {
+    mockApi({
+      "/v1/me": meResponse(),
+      "/v1/config/providers": { status: 200, body: [] },
+      "/v1/enrichment/usage": { status: 200, body: { provider: "apollo", enabled: false, configured: false, usingFake: true, creditsPerMonth: 0, usedThisMonth: 0, remaining: 0, monthStart: "2026-12-01T00:00:00Z", byRun: [] } },
+    });
+    const first = renderAt("/settings/providers");
+    expect(await screen.findByText(/Fake Apollo/)).toBeInTheDocument();
+    expect(screen.getByText(/Apollo is not set up/)).toBeInTheDocument();
+    first.unmount();
+    mockApi({ "/v1/me": meResponse(), "/v1/config/providers": { status: 200, body: [] }, "/v1/enrichment/usage": { status: 500, body: { error: { code: "INTERNAL", message: "usage broke" } } } });
+    renderAt("/settings/providers");
+    expect(await screen.findByText("usage broke")).toBeInTheDocument();
   });
 });
 

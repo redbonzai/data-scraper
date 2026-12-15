@@ -25,12 +25,31 @@ Each phase has an **objective**, a **deliverable**, **tasks** (owner persona, bo
 
 | # | Decision |
 | - | -------- |
-| 1 | Mailchimp only for contacts who opted in to marketing email. No cold email planned. |
+| 1 | Mailchimp only for contacts who opted in to marketing email. **Revised 2026-12-14:** one-to-one B2B outreach to hiring contacts of fresh job postings is allowed through Gmail (Phase 5), approved by a person first and automatic only once a super admin switches it on. Mailchimp stays opted-in only. |
 | 2 | EU/UK: company data and generic inboxes only until counsel signs off. Launch with the Americas. |
 | 3 | LinkedIn approach: **open** — conclusion from the WarehouseJobs.com "LinkedIn lead generation tool" conversation pending. Safe default meanwhile: Sales Navigator CSV import, manual entry, extension that never reads linkedin.com pages. |
 | 4 | Search provider: **Serper** (SerpApi, Brave as disabled fallbacks). |
 | 5 | robots.txt always on. |
 | 6 | No staging environment: local + CI + production on Railway/Vercel. Package manager: npm. |
+
+**Owner decisions recorded 2026-12-14 (directed searches and outreach)**
+
+| # | Decision |
+| - | -------- |
+| 7 | Directed searches: admins name the employers and job boards to search (e.g. HEB, Target, DHL, FedEx, UPS, Jooble, us.trabajo.org) for warehouse job postings from the last 7 days, today included. |
+| 8 | Job listings come from official feeds and APIs where they exist, and otherwise only from pages robots.txt allows. Sources that allow neither are skipped and shown with the reason. |
+| 9 | Hiring contact: the contact the posting or the company's own site publishes; otherwise **Apollo** people search (recruiter, HR, talent acquisition, operations titles near the job); otherwise the company's HR inbox. Apollo plan: **Basic** (data and credits only; Apollo's own sequences, dialer and AI features are not used). |
+| 10 | Outreach email sent through the **Google Workspace Gmail API** as bstaley@warehousejobs.com or support@warehousejobs.com, replies landing in that inbox. Every email approved by a person until a super admin switches a campaign to automatic sending on a schedule. |
+| 11 | Each email is the owner's template with merge fields plus a short personal paragraph Claude writes from that job post. The media kit goes as a hosted link, not an attachment. |
+
+**Owner decisions recorded 2026-12-15 (directed searches)**
+
+| # | Decision |
+| - | -------- |
+| 12 | Target, FedEx and us.trabajo.org prohibit automated collection in their terms, so their own sites stay off until a super admin records permission or legal sign-off. Target and FedEx openings come through Jooble meanwhile. |
+| 13 | Jooble's API is used for lead research; the owner confirmed Jooble agreed. |
+| 14 | Directed searches read only the sites on the list, US-wide, with no separate location search. |
+| 15 | Outreach is a personal email from a connected Gmail mailbox, drawing on one or more of the company's jobs, **or a call**: contacts with a phone number go on a call list for a person to dial. |
 
 ---
 
@@ -182,9 +201,96 @@ Rule extractors; LLM extraction with evidence quotes; 50-page evaluation set in 
 - [ ] 50-page evaluation set from real crawls; ≥ 90% precision on emails and phones; cost per company recorded
 - [ ] Dedupe and merge of companies across domains; retention policy
 
-## Phase 5 — Data UI, search and exports
-Reporting read model; dashboard, Searches, Sites, Companies, Contacts; global search (p95 < 300 ms on 100k companies); CSV/XLSX export.
-**Gate:** every dashboard number drills down; exports open cleanly in Sheets and Excel.
+## Phase 5 — Directed searches, hiring contacts and outreach; data UI, search and exports
+
+**Objective:** pick the employers and job boards to watch, find their warehouse job postings from the last 7 days (today included), find who is hiring for each, and email them warehousejobs.com's offer (sales copy and media kit, from Brian Staley, CEO) to their publicly available work address: approved by a person first, then automatic on a schedule once it is proven. Then finish the reporting, search and export UI.
+
+**Deliverable:** a *Directed searches* page to manage target sources; a *Job postings* list (fresh postings only) with each posting's hiring contact and where it came from; outreach campaigns with an approval queue, Gmail sending, reply and unsubscribe handling, and an automatic mode with a daily cap and send window; plus the dashboard, Contacts page, global search and exports.
+
+**Compliance rules (built in, test-enforced)**
+
+- CAN-SPAM on every email: the real sender (Brian Staley or Support at warehousejobs.com), an honest subject, the reason for writing ("we saw your opening for <job title> in <city>"), warehousejobs.com's physical postal address, and a working one-click unsubscribe (link plus `List-Unsubscribe` and `List-Unsubscribe-Post` headers). Opt-outs are honoured immediately and permanently (suppression list).
+- Only work addresses published by the employer (on the posting or its own site) or returned by Apollo for that company's domain. No personal webmail, no guessed addresses, no LinkedIn scraping (unchanged rule).
+- Region policy (Decision 0006) still applies: EU/UK contacts get generic inboxes only, with no named people. Directed searches start with US locations.
+- One first email per contact per campaign, at most one email per contact per 30 days across campaigns, and never to suppressed, bounced or unsubscribed contacts, or contacts who already replied.
+- Mailchimp is never used for this; it stays opted-in only (Decision 1).
+- Sending reputation: low daily caps per mailbox that ramp up over the first weeks; SPF, DKIM and DMARC on warehousejobs.com checked before the first send; sending stops automatically if bounces or complaints go over a threshold.
+
+### Task 5.1 — Target sources and directed searches
+**Owner:** backend + admin UI · **Contexts:** discovery, config
+- Project config `target_sources`: each has a name, a kind (`employer` or `job_board`), domains, an adapter, a location list, job keywords (default: the project's warehouse keywords) and active on or off. Editable in the app (*Directed searches* page), mirrored from YAML like search profiles.
+- **Source survey (first step):** for every named source (HEB, Target, DHL, FedEx, UPS, Jooble, us.trabajo.org and any added later), record its robots.txt stance, its terms, the applicant-tracking system behind its careers site, whether it has an official feed or API, and whether postings carry a posted date. The result is an adapter choice per source, or *unsupported* with the reason shown in the app.
+- **Adapters** behind one port: an official job-board API (e.g. Jooble's partner API); public applicant-tracking-system job feeds (Workday, Greenhouse, Lever, iCIMS, SmartRecruiters and others where the employer publishes them); `JobPosting` structured data on pages robots.txt allows; and Serper `site:` searches limited to allowed pages. Each adapter has a fake for tests.
+- Runs can be manual or on a schedule (behind `discovery.schedules_enabled`); they are resumable and stay within the monthly provider budget (as in Phase 3).
+**Status: built 2026-12-15** (Decision 0014, [survey](./agent/analysis/job-source-survey.md), [demo](./demo/phase5a-demo.md)). Serper `site:` searches were dropped (owner decision 14); Workday and iCIMS have no open feed, so those sites are read through their structured job pages. Jooble's limit is requests per day, not money.
+**Acceptance:** each named source shows *supported* (with its adapter) or *unsupported* (with the reason); a run on a supported source returns postings with no disallowed URL fetched (test-enforced against robots.txt).
+
+### Task 5.2 — Job postings (last 7 days)
+**Owner:** backend · **Contexts:** new `jobs` context (depends on discovery, crawling, leads)
+- `job_postings` table: source, external id, URL, title, company (linked to `companies` by domain), location (city, state, country), posted date, employment type, a short description excerpt, the posting's own contact fields (if any) and provenance. Deduplicated by source and external id, then by canonical URL.
+- **Freshness rule:** only postings dated within the last 7 days, today included (in the project's time zone, America/Chicago), count as fresh. Postings without a reliable posted date are kept but flagged and never used for outreach. Postings that go stale drop out of the fresh list automatically.
+- Warehouse-relevance filter: the project's keywords and negative keywords applied to the title and excerpt, scored like search hits (Phase 3).
+- API: `GET /v1/job-postings` (filters: source, company, location, posted within, has contact, outreach status), `GET /v1/job-postings/{id}`.
+**Status: built 2026-12-15**, except the outreach-status filter, which arrives with Task 5.4. Relevance uses the job title only (Decision 0014).
+**Acceptance:** an evaluation set of real postings per adapter with known posted dates gives no posting older than 7 days in the fresh list, and today's postings are included.
+
+### Task 5.3 — Hiring contact for each posting
+**Owner:** backend · **Contexts:** leads, new `enrichment` adapter (Apollo)
+**Status: built 2026-12-15** (Decision 0015, [demo](./demo/phase5b-demo.md)). Apollo's organization search (company name → domain) was left out: it costs credits and every fresh posting has a domain today. Credits are capped per calendar month (2,000; `providers.yaml`).
+- Resolution order, recorded on the posting with provenance:
+  1. The contact the posting itself names (recruiter or hiring manager, with an email or phone).
+  2. The company's own careers or contact pages (Phase 4 extraction): a named HR or recruiting contact, or an HR or recruiting inbox.
+  3. **Apollo** people search on the company's domain for recruiter, HR, talent acquisition and warehouse or operations manager titles, nearest to the posting's location (title list in project config). Keep the person's name, title, work email and Apollo's verification status.
+  4. Fallback: the company's generic HR or recruiting inbox.
+- Apollo is called only for fresh postings with no contact from steps 1–2, cached per company for 30 days, and capped by a monthly credit budget (shown in Settings → Providers like search spend).
+- Contacts carry their source (`posting`, `site`, `enrichment`), lawful basis (legitimate interest) and region policy; suppression applies everywhere.
+**Acceptance:** each fresh posting shows a contact or a clear reason why none was found; Apollo credits used per run are recorded; the Apollo adapter has a fake for tests and none of its calls run in CI.
+
+### Task 5.4 — Outreach campaigns and drafts
+**Owner:** backend + admin UI · **Contexts:** new `outreach` context (depends on jobs, leads, compliance)
+- A campaign holds: project; name; sender mailbox (bstaley@ or support@warehousejobs.com); subject and body template with merge fields (contact name, company, job title, city, posted date); the hosted media kit link (on warehousejobs.com or R2, tracked through our own redirect); the sales copy; daily cap; send window (days and hours, America/Chicago); and mode (`approval` or `automatic`).
+- **Several jobs, one email:** when a company has more than one fresh posting for the same contact, they go into one draft.
+- **Call list:** eligible contacts with a business phone number, with the company's fresh jobs, a short talking-points note and an outcome (spoke, left message, not interested, do not call). A person places every call; nothing is dialed automatically. "Do not call" suppresses the number.
+- **Drafts:** one per eligible contact and company. Claude (`ANTHROPIC_API_KEY`) writes one short personal paragraph from that job post: the role, the location, why warehousejobs.com helps fill it. It's grounded in the post's text, makes no claims beyond the sales copy, and stays within a length limit. If Claude is unavailable, the draft falls back to the plain template.
+- **Eligibility service** (shared with Phase 10): checks every rule in *Compliance rules* above before a draft is created and again just before sending.
+- **Approval queue:** each draft shows the job post (link and posted date), the contact and where they came from, and the rendered email. Approve, edit, reject, or approve in bulk. Every action is audit-logged.
+- **Personal paragraph test (A/B):** each campaign splits its contacts at random, half and half: variant A gets the template only, variant B the template plus Claude's personal paragraph. The variant is fixed per contact when the draft is created and shown in the approval queue. Campaign results show sent, replies, media-kit clicks, unsubscribes and bounces per variant, with the reply-rate difference and how many more sends are needed before it's meaningful. A super admin can end the test and send every future draft as the winning variant.
+**Acceptance:** no draft can exist for a suppressed, EU/UK personal, already-contacted or replied contact (test-enforced); every rendered email contains the sender, postal address, reason and a working unsubscribe link (test-enforced); the A/B split stays within 45–55% on 1,000 simulated contacts, and each contact keeps its variant across retries (test-enforced).
+
+### Task 5.5 — Gmail sending, replies and unsubscribes
+**Owner:** backend · **Contexts:** outreach, new `mail` adapter
+- Gmail API through the existing Google Workspace app (audience *Internal* on warehousejobs.com): the mailbox owner connects their mailbox once (scopes: send, plus read-only to detect replies). The refresh token is stored encrypted. No passwords.
+- Approved emails are sent as the mailbox through a BullMQ queue, respecting the daily cap, send window and per-mailbox rate. The Gmail message and thread ids are stored.
+- Replies are detected (Gmail history polling or push notifications) and mark the contact *replied*, stopping any further email; the reply stays in Brian's or Support's inbox to answer. Bounces mark the address invalid and suppress it.
+- One-click unsubscribe endpoint (public, signed token) adds a suppression immediately.
+- Metrics per campaign: sent, delivered, bounced, replied, unsubscribed, media-kit clicks.
+**Acceptance:** end-to-end against a fake Gmail; one real test send to an owner-controlled address in production before go-live; sending stops when bounces go over 5% or any spam complaint arrives.
+
+### Task 5.6 — Automatic mode and schedule
+**Owner:** backend + admin UI · **Contexts:** outreach
+- Only a super admin can switch a campaign to `automatic`, and only after it has had at least 25 approved sends. The switch shows the campaign's bounce, reply and unsubscribe rates first.
+- In automatic mode, a scheduled job (repeatable BullMQ job) creates drafts for new fresh postings, applies the same eligibility checks, and sends within the window and the daily cap, with no approval step. Switching back to `approval` stops it at once.
+- Daily summary to the sender: emails sent, replies and unsubscribes (per A/B variant while the test runs).
+**Acceptance:** a scheduled run with a fake clock sends only inside the window, never over the cap, and never to an ineligible contact.
+
+### Task 5.7 — Data UI, search and exports (carried over)
+Reporting read model; dashboard (including job postings, contacts found and outreach results), Searches, Sites, Companies, **Contacts** page, job postings; global search (p95 < 300 ms on 100k companies); CSV/XLSX export.
+
+**Owner inputs needed before go-live**
+- The sales copy and email template; the media kit PDF (or its URL); warehousejobs.com's physical postal address for the footer.
+- Google Workspace: confirm warehousejobs.com mail runs on Google; Brian and Support each connect their mailbox; SPF, DKIM and DMARC records on warehousejobs.com.
+- An Apollo account on the **Basic** plan, its API key (`APOLLO_API_KEY`, with People API Search and People Enrichment access), and a monthly credit budget.
+- `ANTHROPIC_API_KEY`.
+- The final list of target sources, US locations and job keywords.
+- A recorded decision (Decision 0013, written in this phase) revising owner decision 1 for one-to-one outreach.
+
+### Phase 5 quality gate
+- Source survey complete; every supported source returns only postings from the last 7 days, today included, with no disallowed URL fetched.
+- ≥ 90% of fresh postings in a test run have a hiring contact or a recorded reason for none.
+- No path from an ineligible contact to a sent email (test-enforced); every sent email carries sender, postal address, reason and one-click unsubscribe.
+- 25 approved emails sent from production with replies and unsubscribes handled, before automatic mode is enabled.
+- A/B results visible per campaign: template only vs template plus personal paragraph.
+- Every dashboard number drills down; exports open cleanly in Sheets and Excel.
 
 # Stage 3: Selling
 
@@ -207,7 +313,7 @@ warehousejobs side (lookup, create + invite, admin checkout links, signed webhoo
 # Stage 4: Launch
 
 ## Phase 10 — Enrichment and outreach
-Enrichment providers + email verification; outreach eligibility service; Mailchimp connector (opted-in only); EU/UK enablement after counsel.
+More enrichment providers and email verification (Apollo arrives in Phase 5); outreach eligibility service extended to Mailchimp (built in Phase 5); Mailchimp connector (opted-in only); EU/UK enablement after counsel.
 **Gate:** no path from a non-opted-in contact to Mailchimp (test-enforced).
 
 ## Phase 11 — Hardening and launch

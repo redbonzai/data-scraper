@@ -44,6 +44,73 @@ search_profiles:
     schedule: null                  # 30 searches, about $0.06 at 2 credits each
     max_results_per_query: 30
     freshness_days: 0               # always search, even if the same query ran recently
+# Directed searches: only the sites listed here (or added in the app) are read, for warehouse jobs that could be
+# posted on WarehouseJobs.com. Surveyed 2026-12-15; see docs/agent/analysis/job-source-survey.md.
+directed_searches:
+  timezone: America/Chicago
+  max_age_days: 7                  # today and the 6 days before it
+  # The job title decides: it must name one of title_keywords and none of title_excludes. Descriptions don't count,
+  # because pharmacist and sales postings mention warehouses and logistics too.
+  title_keywords:
+    [warehouse, forklift, order picker, picker, packer, order filler, order selector, material handler, package handler,
+     loader, unloader, dock, shipping, receiving, fulfillment, distribution, logistics, inventory, reach truck, supply chain]
+  title_excludes: [product director, product manager, data center, pharmacist, pharmacy, nurse, software, business development, sales, account executive, real estate]
+hiring_contacts:                   # Task 5.3: Apollo looks for these titles (most wanted first) near the job
+  titles: [recruiter, talent acquisition, hr manager, human resources manager, hr business partner, staffing manager,
+           warehouse manager, distribution center manager, operations manager, site manager]
+target_sources:
+  - name: H-E-B
+    kind: employer
+    url: https://careers.heb.com/
+    company: { name: H-E-B, domain: heb.com }
+    adapter: { type: jibe, base_url: "https://careers.heb.com" }
+    terms: { status: unreviewed, url: "https://www.heb.com/terms", note: "Terms page could not be read automatically; review by hand." }
+  - name: DHL
+    kind: employer
+    url: https://careers.dhl.com/amer/en
+    company: { name: DHL, domain: dhl.com }
+    adapter: { type: job_pages, sitemaps: ["https://careers.dhl.com/amer/en/sitemap_index.xml"], url_contains: "/job/" }
+    terms: { status: unreviewed, url: null, note: "No terms page was readable; review by hand." }
+  - name: UPS
+    kind: employer
+    url: https://www.jobs-ups.com/us/en
+    company: { name: UPS, domain: ups.com }
+    adapter: { type: job_pages, sitemaps: ["https://www.jobs-ups.com/us/en/sitemap_index.xml"], url_contains: "/job/" }
+    terms: { status: unreviewed, url: "https://www.ups.com/us/en/support/shipping-support/legal-terms-conditions/website-terms-of-use", note: "ups.com terms limit copying and reuse of content; confirm whether they cover jobs-ups.com." }
+  - name: Target
+    kind: employer
+    url: https://corporate.target.com/careers
+    company: { name: Target, domain: target.com }
+    adapter: { type: job_pages, sitemaps: ["https://corporate.target.com/sitemapjob.xml"], url_contains: "/jobs/" }
+    terms: { status: restricted, url: "https://www.target.com/c/terms-conditions/-/N-4sr7l", note: "Terms prohibit data mining and scraping." }
+  - name: FedEx
+    kind: employer
+    url: https://careers.fedex.com/
+    company: { name: FedEx, domain: fedex.com }
+    adapter: { type: job_pages, sitemaps: ["https://careers.fedex.com/sitemap-a0a4453b-en.xml"], url_contains: "/job/" }
+    terms: { status: restricted, url: "https://www.fedex.com/en-us/terms-of-use.html", note: "fedex.com terms prohibit automated inquiry devices." }
+  - name: Trabajo.org (US)
+    kind: job_board
+    url: https://us.trabajo.org/
+    adapter: { type: job_pages, list_pages: ["https://us.trabajo.org/jobs-warehouse", "https://us.trabajo.org/jobs-forklift"], url_contains: "/job-" }
+    terms: { status: restricted, url: "https://us.trabajo.org/legal/terms", note: "Terms prohibit automated use of the platform." }
+  - name: Jooble
+    kind: job_board
+    url: https://jooble.org/
+    adapter: { type: jooble }
+    terms: { status: allowed, url: "https://jooble.org/api/about", note: "Official API; owner confirmed Jooble agreed to lead research (2026-12-15). The website itself is never read." }
+  - name: Target (through Jooble)
+    kind: employer
+    url: https://jooble.org/
+    company: { name: Target, domain: target.com }
+    adapter: { type: jooble, company_names: [Target, Target Corporation] }
+    terms: { status: allowed, url: "https://jooble.org/api/about", note: "Official API; owner confirmed Jooble agreed to lead research (2026-12-15)." }
+  - name: FedEx (through Jooble)
+    kind: employer
+    url: https://jooble.org/
+    company: { name: FedEx, domain: fedex.com }
+    adapter: { type: jooble, company_names: [FedEx, FedEx Ground, FedEx Express, FedEx Freight, FedEx Supply Chain, Federal Express Corporation] }
+    terms: { status: allowed, url: "https://jooble.org/api/about", note: "Official API; owner confirmed Jooble agreed to lead research (2026-12-15)." }
 relevance:
   keywords_positive: [warehouse, forklift, picker, packer, logistics, distribution center, fulfillment, material handler]
   keywords_negative: [software engineer, nurse, real estate]

@@ -35,9 +35,9 @@ const PER_KEYWORD_CAP = 1.5;
 const FULL_SCORE_AT = 2;
 const NEGATIVE_PENALTY = 0.4;
 
-const normalize = (s: string | null) => (s ?? "").toLowerCase().replace(/[-_/.]+/g, " ");
+export const normalizeText = (s: string | null) => (s ?? "").toLowerCase().replace(/[-_/.]+/g, " ");
 
-function contains(haystack: string, keyword: string): boolean {
+export function contains(haystack: string, keyword: string): boolean {
   const k = keyword.toLowerCase().trim();
   if (!k) return false;
   return new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(haystack);
@@ -56,9 +56,9 @@ export function scoreHit(
   matched: string[];
   negatives: string[];
 } {
-  const title = normalize(hit.title);
-  const snippet = normalize(hit.snippet);
-  const url = normalize(hit.url);
+  const title = normalizeText(hit.title);
+  const snippet = normalizeText(hit.snippet);
+  const url = normalizeText(hit.url);
   let raw = 0;
   const matched: string[] = [];
   for (const k of rules.positive) {

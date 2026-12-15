@@ -46,3 +46,8 @@ export const SEGMENT_LABELS: Record<string, string> = {
   enterprise: "Enterprise",
   unknown: "Unknown",
 };
+
+/** A calendar day ("2026-12-15") as written, without shifting it into the viewer's time zone. */
+export function formatDay(day: string | null): string {
+  return day ? new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" }) : "—";
+}

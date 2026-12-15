@@ -39,6 +39,11 @@ export const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "true"),
+  /** Development/test only: answer enrichment lookups (Apollo) from a built-in fake instead of spending credits. */
+  ENRICHMENT_FAKE: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
   /** Optional remote headless browser (Chrome DevTools Protocol), e.g. a Browserless service, for JS-only sites. */
   BROWSER_WS_ENDPOINT: optionalString,
 });
@@ -61,6 +66,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     if (missing.length) throw new Error(`Invalid environment: required in production: ${missing.join(", ")}`);
     if (parsed.data.SEARCH_FAKE)
       throw new Error("Invalid environment: SEARCH_FAKE is not allowed in production");
+    if (parsed.data.ENRICHMENT_FAKE)
+      throw new Error("Invalid environment: ENRICHMENT_FAKE is not allowed in production");
   }
   return parsed.data;
 }
