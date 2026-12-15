@@ -48,12 +48,36 @@ export const providersConfigSchema = z
         max_queries_per_run: z.number().int().min(1).max(10_000),
         /** Master switch for cron schedules on search profiles. Off = profiles only run when started by hand. */
         schedules_enabled: z.boolean(),
+        /** Pages one directed search may fetch from a source's site; the next run continues where it stopped. */
+        max_pages_per_directed_run: z.number().int().min(5).max(2000),
+      })
+      .strict(),
+    job_feeds: z
+      .object({
+        jooble: z
+          .object({
+            enabled: z.boolean(),
+            api_key_env: envName,
+            /** Jooble's own limit (100 on the free plan, reset at midnight UTC). */
+            max_requests_per_day: z.number().int().min(1),
+            max_requests_per_run: z.number().int().min(1),
+          })
+          .strict(),
       })
       .strict(),
     enrichment: z
       .object({
         providers: z.record(z.string(), enrichmentProvider),
         email_verification: z.object({ provider: z.string().nullable(), enabled: z.boolean() }).strict(),
+        /** Task 5.3: finding who is hiring for a posting when neither the posting nor the company's site says. */
+        hiring_contacts: z
+          .object({
+            provider: z.string(),
+            cache_days: z.number().int().min(1).max(365),
+            max_reveals_per_posting: z.number().int().min(0).max(5),
+          })
+          .strict()
+          .default({ provider: "apollo", cache_days: 30, max_reveals_per_posting: 2 }),
       })
       .strict(),
     llm_extraction: z

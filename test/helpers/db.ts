@@ -15,4 +15,7 @@ export async function resetDatabase(app: NestExpressApplication): Promise<void> 
   const { SearchProfilesService } =
     await import("../../src/domains/discovery/services/search-profiles.service.js");
   await app.get(SearchProfilesService).onApplicationBootstrap();
+  const { TargetSourcesService } =
+    await import("../../src/domains/discovery/services/target-sources.service.js");
+  await app.get(TargetSourcesService).onApplicationBootstrap();
 }

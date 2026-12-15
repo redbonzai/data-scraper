@@ -7,6 +7,7 @@ import { SitesService } from "@domains/crawling";
 import { ExtractionService } from "@domains/extraction";
 import { ProjectsService } from "@domains/projects";
 import { buildCompanyDraft, hasNanpPhone, inferCountry } from "../domain/company-draft.js";
+import { rankByTitle, type HiringContactInput, type HiringOptions } from "../domain/hiring.js";
 import type {
   CompanyFilter,
   CompanySummary,
@@ -100,6 +101,12 @@ export class LeadsService {
     return c;
   }
 
+  companyIdsByDomain(domains: string[]): Promise<Map<string, string>> {
+    return domains.length
+      ? this.leads.companyIdsByDomain(domains)
+      : Promise.resolve(new Map<string, string>());
+  }
+
   async companyContacts(
     id: string,
     page?: number,
@@ -123,5 +130,43 @@ export class LeadsService {
     const c = await this.leads.findContact(id);
     if (!c) throw new NotFoundError("Contact", id);
     return c;
+  }
+
+  /**
+   * What the company's own site gave for reaching its hiring side, with named people ranked by the wanted titles.
+   * Null when Lead Engine has no company with this domain.
+   */
+  async hiringOptions(domain: string, titles: string[]): Promise<HiringOptions | null> {
+    const o = await this.leads.hiringOptions(domain.toLowerCase());
+    return o && { ...o, people: rankByTitle(o.people, titles) };
+  }
+
+  /**
+   * Keeps a contact found on a job posting or through an enrichment provider, under the project's region policy
+   * and the suppression list. Returns the company and (when the policy keeps people) contact ids.
+   */
+  async saveHiringContact(
+    input: HiringContactInput,
+  ): Promise<{ companyId: string; contactId: string | null }> {
+    const domain = input.domain.toLowerCase();
+    const regions = await this.projects
+      .get(input.projectSlug)
+      .then((p) => p.regions)
+      .catch(() => []);
+    const policy = decidePolicy(
+      { country: input.country, domain, hasNanpPhone: !!input.phone?.startsWith("+1") },
+      [regions],
+    );
+    const m = await this.suppressions.matcher();
+    return this.leads.saveHiringContact(
+      { ...input, domain },
+      { region: policy.region, personalData: policy.personalData },
+      {
+        email: !!input.email && m.matches("email", input.email),
+        phone: !!input.phone && m.matches("phone", input.phone),
+        domain: m.domainSuppressed(domain),
+      },
+      this.now(),
+    );
   }
 }

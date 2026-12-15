@@ -9,7 +9,7 @@ export type Segment = "smb_employer" | "staffing_agency" | "enterprise" | "unkno
 export interface Provenance {
   pageId: string | null;
   url: string | null;
-  source: "scrape";
+  source: "scrape" | "posting" | "enrichment";
   confidence: number;
   evidence: string | null;
   observedAt: string;

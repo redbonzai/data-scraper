@@ -12,7 +12,7 @@ export function AppShell({ children, userSlot }: { children: ReactNode; userSlot
         </div>
         <nav aria-label="Main" className="flex flex-col gap-0.5 px-2">
           {NAV_ITEMS.map((item) =>
-            item.phase <= AVAILABLE_PHASE ? (
+            item.ready || item.phase <= AVAILABLE_PHASE ? (
               <Link
                 key={item.to}
                 to={item.to}

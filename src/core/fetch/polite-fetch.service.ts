@@ -126,6 +126,13 @@ export class PoliteFetchService {
     return robots ? robots.isAllowed(rawUrl, this.crawler.user_agent) !== false : true;
   }
 
+  /** Sitemaps named in the site's robots.txt (empty when there are none or it can't be read). */
+  async sitemaps(rawUrl: string): Promise<string[]> {
+    const parsed = safeUrl(rawUrl);
+    if (!parsed || (await this.unsafeReason(parsed.hostname))) return [];
+    return (await this.robotsFor(parsed))?.getSitemaps() ?? [];
+  }
+
   /**
    * Summarizes a site's robots.txt for our user agent: disallowed if the home page is blocked, partially
    * disallowed if any probe path is blocked, unknown if robots.txt could not be fetched (treated as blocked).

@@ -33,6 +33,32 @@ search_profiles:
 
 Results are scored with `relevance.keywords_positive` / `keywords_negative` and kept when the score reaches `relevance.min_score`; `enterprise_watchlist` domains are always kept.
 
+## Directed searches
+
+`target_sources` are the employers and job boards read directly (Decision 0014). Like search profiles they are mirrored into the database; the app can only switch them on or off and, for super admins, record a terms decision. Sites can also be added in the app (*Directed searches → Add site*), where the worker finds out how to read them.
+
+```yaml
+directed_searches:
+  timezone: America/Chicago
+  max_age_days: 7                 # calendar days, today included
+  title_keywords: [warehouse, forklift, order picker]   # the job title must name one of these
+  title_excludes: [pharmacist, sales]                   # and none of these
+target_sources:
+  - name: UPS
+    kind: employer                # employer | job_board
+    url: https://www.jobs-ups.com/us/en
+    company: { name: UPS, domain: ups.com }
+    adapter: { type: job_pages, sitemaps: ["https://www.jobs-ups.com/us/en/sitemap_index.xml"], url_contains: "/job/" }   # omit to auto-detect
+    countries: [US]               # default
+    locations: []                 # states or cities; empty = everywhere in `countries`
+    schedule: "0 11 * * *"        # cron in UTC; needs discovery.schedules_enabled
+    terms: { status: unreviewed, url: null, note: null }   # restricted = never read until cleared in the app
+```
+
+Limits live in `providers.yaml`: `discovery.max_pages_per_directed_run` and `job_feeds.jooble` (requests per day and per run).
+
+`hiring_contacts.titles` (per project) lists who to look for at an employer when a posting names no contact, most wanted first. Apollo settings live in `providers.yaml`: `enrichment.providers.apollo` (on/off, key variable `APOLLO_API_KEY`, `credits_per_month` cap) and `enrichment.hiring_contacts` (`cache_days`, `max_reveals_per_posting`). Set `ENRICHMENT_FAKE=true` locally to use a fake Apollo that spends nothing.
+
 ## Onboarding a new project
 
 1. Copy `projects/warehousejobs.yaml` to `projects/<slug>.yaml`; set `slug`, `name`, `connector: none` (or a connector adapter name).

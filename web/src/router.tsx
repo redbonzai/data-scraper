@@ -13,6 +13,8 @@ import { SettingsLayout } from "@/routes/settings/layout";
 import { ProjectDetailPage } from "@/routes/settings/project-detail";
 import { ProjectsPage } from "@/routes/settings/projects";
 import { ProvidersPage } from "@/routes/settings/providers";
+import { DirectedSearchesPage } from "@/routes/directed/directed";
+import { JobPostingsPage } from "@/routes/directed/job-postings";
 import { ProfileFormPage } from "@/routes/searches/profile-form";
 import { RunDetailPage } from "@/routes/searches/run-detail";
 import { SearchesPage } from "@/routes/searches/searches";
@@ -108,6 +110,16 @@ const runRoute = createRoute({
     return <RunDetailPage id={id} />;
   },
 });
+const directedRoute = createRoute({ getParentRoute: () => appRoute, path: "/directed", component: DirectedSearchesPage });
+const jobPostingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/job-postings",
+  validateSearch: (s: Record<string, unknown>): { source?: string } => (typeof s.source === "string" ? { source: s.source } : {}),
+  component: function JobPostingsRoute() {
+    const { source } = jobPostingsRoute.useSearch();
+    return <JobPostingsPage key={source ?? "all"} {...(source ? { source } : {})} />;
+  },
+});
 const sitesRoute = createRoute({ getParentRoute: () => appRoute, path: "/sites", component: SitesPage });
 const siteRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -162,6 +174,8 @@ export const routeTree = rootRoute.addChildren([
     newProfileRoute,
     editProfileRoute,
     runRoute,
+    directedRoute,
+    jobPostingsRoute,
     sitesRoute,
     siteRoute,
     companiesRoute,

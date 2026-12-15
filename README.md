@@ -7,7 +7,7 @@ Reusable lead discovery and sales-pipeline service. It searches the web for busi
 - Domain design (bounded contexts): [`docs/agent/analysis/domain-design.md`](./docs/agent/analysis/domain-design.md)
 - Configuration: [`config/README.md`](./config/README.md)
 - CI/CD, deploys and required secrets: [`docs/ci-cd.md`](./docs/ci-cd.md)
-- Demos: [Phase 1](./docs/demo/phase1-demo.md) · [Phase 2: Google sign-in setup](./docs/demo/phase2-demo.md) · [Phase 3: searching and crawling](./docs/demo/phase3-demo.md) · [Phase 4: extracted details and companies](./docs/demo/phase4-demo.md)
+- Demos: [Phase 1](./docs/demo/phase1-demo.md) · [Phase 2: Google sign-in setup](./docs/demo/phase2-demo.md) · [Phase 3: searching and crawling](./docs/demo/phase3-demo.md) · [Phase 4: extracted details and companies](./docs/demo/phase4-demo.md) · [Phase 5a: directed searches and job postings](./docs/demo/phase5a-demo.md)
 - Pre-rebuild code (reference only): [`legacy/`](./legacy/)
 
 ## Quick start (Docker)

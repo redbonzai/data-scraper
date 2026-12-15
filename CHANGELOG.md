@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Phase 5b — Hiring contact for each posting (2026-12-15)
+
+- Every fresh posting gets a hiring contact, found in order: the person the posting names; a recruiting person or inbox on the company's own site; **Apollo** near the job (city, then state, then anywhere; verified work emails at the company's domain only); the company's general inbox or main phone. Each step tried is shown, with the reason when nothing is found (Decision 0015).
+- New `enrichment` context: Apollo adapter (People API Search, People Enrichment by id; never personal emails or phones), a fake for development and tests (`ENRICHMENT_FAKE`, refused in production), and `enrichment_lookups`, the cache and ledger of credits. Reveals stop at the monthly cap (`enrichment.providers.apollo.credits_per_month`, 2,000).
+- Found contacts become Lead Engine contacts (`source` posting or enrichment) under the region policy and suppression list; suppressing an email, phone or domain clears matching hiring contacts at once.
+- API: `POST /v1/job-postings/{id}/hiring-contact`, `POST /v1/job-postings/hiring-contacts`, `GET /v1/enrichment/usage`; `hiringContact` on every posting and a `hiringContact` filter. Fixed: `hasContact=false` was read as true.
+- Admin app: Hiring contact column with source, credits and the steps tried, *Find contact* / *Find hiring contacts*, a filter, and Apollo credits on Settings → Providers.
+
+### Phase 5a — Directed searches and job postings (2026-12-15)
+
+- Target sources (YAML or app), checked by the worker before they can run; sites whose terms prohibit collection are never contacted until a super admin clears them.
+- Adapters: Jooble, Greenhouse, Lever and SmartRecruiters APIs; iCIMS Jibe job lists; job pages with schema.org data.
+- Job postings from the last 7 days with the contact each posting publishes; new `jobs` context, API and admin pages.
+
 ### Phase 4a follow-up — Backfill (2026-12-14)
 - **Backfill** on the Sites page (`GET`/`POST /v1/backfill`): brings every known site up to date without searching again. Sites with a failed crawl, no pages or pages without stored HTML are re-crawled; sites whose stored pages were never read are read; robots.txt-blocked sites and crawls in progress are left alone. Shows a preview first, refuses re-crawls while object storage is off (409), and is audit-logged. Companies fill in as the worker gets through the queue.
 - Pages recorded as *skipped* (no HTML at the time) are read again once a re-crawl stores their HTML.

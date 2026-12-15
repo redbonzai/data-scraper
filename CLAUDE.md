@@ -137,6 +137,7 @@ Full design: [`docs/agent/analysis/domain-design.md`](./docs/agent/analysis/doma
 - robots.txt and `Crawl-delay` are always honored. There is no global off switch.
 - The crawler identifies itself (`LeadEngineBot`) and caps requests per domain.
 - No CAPTCHA solving, no login walls, no LinkedIn page reading.
+- Directed searches read only named target sources. A source whose terms prohibit automated collection is never contacted until a super admin records a basis for clearing it (Decision 0014).
 - Every stored value records its source page and confidence.
 - Region policy is checked before storing personal data. EU/UK: company data and generic inboxes only until counsel signs off (Decision 0006).
 - Mailchimp receives opted-in contacts only. No cold email is planned (Decision 0007).

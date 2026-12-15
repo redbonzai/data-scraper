@@ -182,6 +182,340 @@
         "additionalProperties": false
       }
     },
+    "directed_searches": {
+      "default": {
+        "timezone": "America/Chicago",
+        "max_age_days": 7,
+        "title_keywords": [],
+        "title_excludes": []
+      },
+      "type": "object",
+      "properties": {
+        "timezone": {
+          "type": "string"
+        },
+        "max_age_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "title_keywords": {
+          "default": [],
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        },
+        "title_excludes": {
+          "default": [],
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        }
+      },
+      "required": [
+        "timezone",
+        "max_age_days"
+      ],
+      "additionalProperties": false
+    },
+    "hiring_contacts": {
+      "default": {
+        "titles": [
+          "recruiter",
+          "talent acquisition",
+          "hr manager",
+          "human resources manager",
+          "hr business partner",
+          "staffing manager",
+          "warehouse manager",
+          "operations manager"
+        ]
+      },
+      "type": "object",
+      "properties": {
+        "titles": {
+          "minItems": 1,
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2
+          }
+        }
+      },
+      "required": [
+        "titles"
+      ],
+      "additionalProperties": false
+    },
+    "target_sources": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "employer",
+              "job_board"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "adapter": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "jooble"
+                  },
+                  "company_names": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 2
+                    }
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "jibe"
+                  },
+                  "base_url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "type",
+                  "base_url"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "job_pages"
+                  },
+                  "sitemaps": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "list_pages": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "url_contains": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "type",
+                  "url_contains"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "greenhouse"
+                  },
+                  "board": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "board"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "lever"
+                  },
+                  "board": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "board"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "smartrecruiters"
+                  },
+                  "board": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "board"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "company": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "domain": {
+                "type": "string",
+                "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}$"
+              }
+            },
+            "required": [
+              "name",
+              "domain"
+            ],
+            "additionalProperties": false
+          },
+          "countries": {
+            "default": [
+              "US"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          },
+          "locations": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2
+            }
+          },
+          "keywords": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2
+            }
+          },
+          "schedule": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terms": {
+            "default": {
+              "status": "unreviewed",
+              "url": null,
+              "note": null
+            },
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unreviewed",
+                  "restricted",
+                  "allowed"
+                ]
+              },
+              "url": {
+                "default": null,
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "note": {
+                "default": null,
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
     "relevance": {
       "type": "object",
       "properties": {
