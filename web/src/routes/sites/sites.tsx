@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Pager } from "@/components/ui/pager";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
@@ -9,12 +10,14 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { api } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import type { Paginated, Site } from "@/lib/types";
+import { BackfillPanel } from "./backfill-panel";
 
 export function SitesPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [robots, setRobots] = useState("");
   const [page, setPage] = useState(1);
+  const [backfillOpen, setBackfillOpen] = useState(false);
   const sites = useQuery({
     queryKey: ["sites", q, status, robots, page],
     queryFn: () =>
@@ -30,10 +33,18 @@ export function SitesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Sites</h1>
-        <p className="text-sm text-slate-500">Websites found by searches. Each is crawled politely: robots.txt first, then a handful of key pages.</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Sites</h1>
+          <p className="text-sm text-slate-500">Websites found by searches. Each is crawled politely: robots.txt first, then a handful of key pages.</p>
+        </div>
+        {!backfillOpen ? (
+          <Button variant="secondary" onClick={() => setBackfillOpen(true)}>
+            Backfill
+          </Button>
+        ) : null}
       </div>
+      {backfillOpen ? <BackfillPanel onClose={() => setBackfillOpen(false)} /> : null}
       <Card>
         <CardContent className="space-y-3 py-4">
           <div className="flex flex-wrap gap-3">

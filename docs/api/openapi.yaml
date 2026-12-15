@@ -1007,6 +1007,47 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/backfill:
+    get:
+      tags:
+      - Extraction
+      operationId: getBackfillPlan
+      x-implemented: true
+      summary: Preview a backfill
+      description: Counts what a backfill would do with every known site, without changing anything.
+      x-phase: 4
+      x-context: extraction
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackfillPlan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Extraction
+      operationId: runBackfill
+      x-implemented: true
+      summary: Backfill known sites without searching again
+      description: Re-crawls sites with a failed crawl, no pages or pages without stored HTML, and reads sites whose stored
+        pages have not been read. Sites blocked by robots.txt and crawls in progress are left alone. Companies are rebuilt
+        as pages are read. Returns 409 when re-crawls are needed but object storage is off. Audit-logged.
+      x-phase: 4
+      x-context: extraction
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackfillResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/pages/{id}:
     get:
       tags:
@@ -4678,3 +4719,45 @@ components:
       - domain
       - pages
       - findings
+    BackfillPlan:
+      type: object
+      properties:
+        sites:
+          type: integer
+        crawl:
+          type: integer
+          description: 'Sites to re-crawl: failed, no pages, or pages without stored HTML'
+        read:
+          type: integer
+          description: Sites whose stored pages have not been read by the current extractor
+        upToDate:
+          type: integer
+        inProgress:
+          type: integer
+          description: Pending or crawling; left alone
+        blocked:
+          type: integer
+          description: Blocked by robots.txt or an unsafe address; never crawled
+        storageEnabled:
+          type: boolean
+          description: False when object storage is off; crawls could not be read afterwards
+      required:
+      - sites
+      - crawl
+      - read
+      - upToDate
+      - inProgress
+      - blocked
+      - storageEnabled
+    BackfillResult:
+      allOf:
+      - $ref: '#/components/schemas/BackfillPlan'
+      - type: object
+        properties:
+          queuedCrawls:
+            type: integer
+          queuedReads:
+            type: integer
+        required:
+        - queuedCrawls
+        - queuedReads

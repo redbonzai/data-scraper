@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Phase 4a follow-up — Backfill (2026-12-14)
+- **Backfill** on the Sites page (`GET`/`POST /v1/backfill`): brings every known site up to date without searching again. Sites with a failed crawl, no pages or pages without stored HTML are re-crawled; sites whose stored pages were never read are read; robots.txt-blocked sites and crawls in progress are left alone. Shows a preview first, refuses re-crawls while object storage is off (409), and is audit-logged. Companies fill in as the worker gets through the queue.
+- Pages recorded as *skipped* (no HTML at the time) are read again once a re-crawl stores their HTML.
+- CI: the config check and unit tests no longer need `DATABASE_URL` (they never connect).
+
 ### Phase 4a — Extraction, leads and compliance (2026-12-14)
 - Rule-based extraction from stored pages (Decision 0012): JSON-LD and microdata, mailto/tel links, emails (including "name [at] domain [dot] com"), phones in E.164 (fax marked), US street addresses, social profiles, company name and description, open roles, staffing-agency hints. Every finding keeps its evidence, method, confidence and source pages.
 - Extraction runs in the worker on `PageFetched` and emits `FindingsExtracted`; unchanged pages are not re-read. `GET /v1/sites/{id}/findings`, `POST /v1/sites/{id}/extract`, `npm run extract:pages` backfill.

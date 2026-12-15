@@ -282,3 +282,18 @@ export interface Suppression {
   createdBy: string | null;
   createdAt: string;
 }
+
+export interface BackfillPlan {
+  sites: number;
+  crawl: number;
+  read: number;
+  upToDate: number;
+  inProgress: number;
+  blocked: number;
+  storageEnabled: boolean;
+}
+
+export interface BackfillResult extends BackfillPlan {
+  queuedCrawls: number;
+  queuedReads: number;
+}

@@ -19,7 +19,10 @@ export interface PageExtraction {
 
 export type NewPageExtraction = Omit<PageExtraction, "id" | "findingCount">;
 
-/** A page needs extracting when it never was, its content changed, or the extractor was updated. */
+/**
+ * A page needs extracting when it never was, the last attempt did not finish (failed, or skipped because its HTML
+ * was not stored then), its content changed, or the extractor was updated.
+ */
 export function needsExtraction(
   existing: Pick<PageExtraction, "contentHash" | "extractorVersion" | "status"> | null,
   contentHash: string,
@@ -27,7 +30,7 @@ export function needsExtraction(
 ): boolean {
   return (
     !existing ||
-    existing.status === "failed" ||
+    existing.status !== "done" ||
     existing.contentHash !== contentHash ||
     existing.extractorVersion !== extractorVersion
   );

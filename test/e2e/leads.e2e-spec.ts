@@ -157,4 +157,51 @@ describe("Findings, companies, contacts and suppressions (e2e)", () => {
     expect(await prisma.auditLog.count({ where: { action: "suppression.create" } })).toBe(1);
     expect(await prisma.outboxEvent.count({ where: { name: "SuppressionAdded" } })).toBe(1);
   });
+
+  it("previews a backfill and refuses re-crawls while storage is off", async () => {
+    const sites = app.get(SitesService, { strict: false });
+    const hit = (domain: string) => ({
+      domain,
+      projectSlug: "warehousejobs",
+      hitId: crypto.randomUUID(),
+      url: `https://${domain}/`,
+    });
+    const unstored = await sites.registerFromHit(hit("unstored.com"));
+    await prisma.site.update({
+      where: { id: unstored.id },
+      data: { status: "done", lastCrawledAt: new Date() },
+    });
+    await prisma.page.create({
+      data: {
+        siteId: unstored.id,
+        url: "https://unstored.com/",
+        pageType: "home",
+        httpStatus: 200,
+        contentHash: "h",
+        bytes: 1,
+        storageKey: null,
+        fetchedAt: new Date(),
+      },
+    });
+    const robots = await sites.registerFromHit(hit("robots.com"));
+    await prisma.site.update({
+      where: { id: robots.id },
+      data: { status: "blocked", blockedReason: "robots.txt disallows crawling the site" },
+    });
+
+    const plan = (await http().get("/api/v1/backfill").set("Cookie", admin).expect(200)).body;
+    expect(plan).toEqual({
+      sites: 2,
+      crawl: 1,
+      read: 0,
+      upToDate: 0,
+      inProgress: 0,
+      blocked: 1,
+      storageEnabled: false,
+    });
+
+    const refused = (await http().post("/api/v1/backfill").set("Cookie", admin).set(CSRF).expect(409)).body;
+    expect(refused.error.message).toContain("Object storage is off");
+    await http().post("/api/v1/backfill").set("Cookie", admin).expect(403);
+  });
 });
