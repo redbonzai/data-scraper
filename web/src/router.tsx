@@ -63,7 +63,9 @@ const appRoute = createRoute({
   id: "app",
   beforeLoad: async ({ context, location }) => {
     try {
-      return { me: await context.queryClient.ensureQueryData(meQuery) };
+      // staleTime "static" is the non-deprecated replacement for ensureQueryData:
+      // return cached data as-is, and fetch only when nothing is cached yet.
+      return { me: await context.queryClient.query({ ...meQuery, staleTime: "static" }) };
     } catch (err) {
       if (isUnauthorized(err)) throw redirect({ to: "/sign-in", search: { returnTo: location.href } });
       throw err;
