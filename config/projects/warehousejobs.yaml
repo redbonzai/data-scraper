@@ -55,6 +55,12 @@ directed_searches:
     [warehouse, forklift, order picker, picker, packer, order filler, order selector, material handler, package handler,
      loader, unloader, dock, shipping, receiving, fulfillment, distribution, logistics, inventory, reach truck, supply chain]
   title_excludes: [product director, product manager, data center, pharmacist, pharmacy, nurse, software, business development, sales, account executive, real estate]
+outreach:                          # Task 5.4: one-to-one email (approved by a person; Decision 0013)
+  senders:
+    - { email: bstaley@warehousejobs.com, name: "Brian Staley, CEO" }
+    - { email: support@warehousejobs.com, name: "WarehouseJobs.com Support" }
+  postal_address: ""               # REQUIRED before any campaign can be activated: warehousejobs.com's physical mailing address
+  recontact_days: 30
 hiring_contacts:                   # Task 5.3: Apollo looks for these titles (most wanted first) near the job
   titles: [recruiter, talent acquisition, hr manager, human resources manager, hr business partner, staffing manager,
            warehouse manager, distribution center manager, operations manager, site manager]

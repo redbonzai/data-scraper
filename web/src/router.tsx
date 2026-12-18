@@ -24,6 +24,7 @@ import { SitesPage } from "@/routes/sites/sites";
 import { CompaniesPage } from "@/routes/companies/companies";
 import { CompanyDetailPage } from "@/routes/companies/company-detail";
 import { SuppressionsPage } from "@/routes/settings/suppressions";
+import { OutreachPage } from "@/routes/outreach/outreach";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -62,7 +63,9 @@ const appRoute = createRoute({
   id: "app",
   beforeLoad: async ({ context, location }) => {
     try {
-      return { me: await context.queryClient.ensureQueryData(meQuery) };
+      // staleTime "static" is the non-deprecated replacement for ensureQueryData:
+      // return cached data as-is, and fetch only when nothing is cached yet.
+      return { me: await context.queryClient.query({ ...meQuery, staleTime: "static" }) };
     } catch (err) {
       if (isUnauthorized(err)) throw redirect({ to: "/sign-in", search: { returnTo: location.href } });
       throw err;
@@ -118,6 +121,16 @@ const jobPostingsRoute = createRoute({
   component: function JobPostingsRoute() {
     const { source } = jobPostingsRoute.useSearch();
     return <JobPostingsPage key={source ?? "all"} {...(source ? { source } : {})} />;
+  },
+});
+const outreachRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/outreach",
+  validateSearch: (s: Record<string, unknown>): { tab?: "campaigns" | "drafts" | "calls" } =>
+    s.tab === "drafts" || s.tab === "calls" || s.tab === "campaigns" ? { tab: s.tab } : {},
+  component: function OutreachRoute() {
+    const { tab } = outreachRoute.useSearch();
+    return <OutreachPage tab={tab ?? "campaigns"} />;
   },
 });
 const sitesRoute = createRoute({ getParentRoute: () => appRoute, path: "/sites", component: SitesPage });
@@ -176,6 +189,7 @@ export const routeTree = rootRoute.addChildren([
     runRoute,
     directedRoute,
     jobPostingsRoute,
+    outreachRoute,
     sitesRoute,
     siteRoute,
     companiesRoute,

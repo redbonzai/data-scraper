@@ -842,3 +842,153 @@ model HiringContact {
   @@index([phone])
   @@map("hiring_contacts")
 }
+
+// ── Phase 5: outreach (Task 5.4) ────────────────────────────────────────────
+
+enum OutreachMode {
+  approval
+  automatic
+
+  @@map("outreach_mode")
+}
+
+enum CampaignStatus {
+  draft
+  active
+  paused
+
+  @@map("campaign_status")
+}
+
+enum DraftStatus {
+  pending
+  approved
+  rejected
+  sent
+  cancelled
+
+  @@map("draft_status")
+}
+
+/// A: template only. B: template plus Claude's personal paragraph.
+enum DraftVariant {
+  A
+  B
+
+  @@map("draft_variant")
+}
+
+enum CallOutcome {
+  spoke
+  left_message
+  not_interested
+  do_not_call
+
+  @@map("call_outcome")
+}
+
+model OutreachCampaign {
+  id              String         @id @default(uuid()) @db.Uuid
+  projectSlug     String         @map("project_slug")
+  name            String
+  /// One of the project's configured senders.
+  senderEmail     String         @map("sender_email")
+  senderName      String         @map("sender_name")
+  subjectTemplate String         @map("subject_template")
+  bodyTemplate    String         @map("body_template")
+  /// What warehousejobs.com offers; the only claims the personal paragraph may make.
+  salesCopy       String         @map("sales_copy")
+  mediaKitUrl     String         @map("media_kit_url")
+  dailyCap        Int            @default(25) @map("daily_cap")
+  /// ISO weekdays 1 (Mon) to 7 (Sun).
+  sendDays        Int[]          @default([1, 2, 3, 4, 5]) @map("send_days")
+  sendStartHour   Int            @default(9) @map("send_start_hour")
+  sendEndHour     Int            @default(16) @map("send_end_hour")
+  mode            OutreachMode   @default(approval)
+  status          CampaignStatus @default(draft)
+  abTestActive    Boolean        @default(true) @map("ab_test_active")
+  abWinner        DraftVariant?  @map("ab_winner")
+  createdBy       String?        @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  drafts OutreachDraft[]
+  calls  OutreachCall[]
+
+  @@unique([projectSlug, name])
+  @@map("outreach_campaigns")
+}
+
+/// One email to one contact at one company, covering that company's fresh jobs.
+model OutreachDraft {
+  id                String       @id @default(uuid()) @db.Uuid
+  campaignId        String       @map("campaign_id") @db.Uuid
+  projectSlug       String       @map("project_slug")
+  companyId         String?      @map("company_id") @db.Uuid
+  companyName       String       @map("company_name")
+  companyDomain     String?      @map("company_domain")
+  contactEmail      String       @map("contact_email")
+  contactName       String?      @map("contact_name")
+  contactTitle      String?      @map("contact_title")
+  /// Where the contact came from: posting, site, enrichment or inbox.
+  contactSource     String       @map("contact_source")
+  contactId         String?      @map("contact_id") @db.Uuid
+  postingIds        String[]     @map("posting_ids")
+  /// Snapshot of the jobs the email is about: id, title, city, state, postedOn, url.
+  jobs              Json
+  variant           DraftVariant
+  personalParagraph String?      @map("personal_paragraph")
+  /// True when variant B fell back to the plain template (Claude unavailable or its paragraph was refused).
+  paragraphFallback Boolean      @default(false) @map("paragraph_fallback")
+  subject           String
+  /// Without the footer: the footer (sender, postal address, reason, unsubscribe) is always added when shown or sent.
+  body              String
+  status            DraftStatus  @default(pending)
+  reviewedBy        String?      @map("reviewed_by")
+  reviewedAt        DateTime?    @map("reviewed_at") @db.Timestamptz(3)
+  rejectReason      String?      @map("reject_reason")
+  sentAt            DateTime?    @map("sent_at") @db.Timestamptz(3)
+  gmailMessageId    String?      @map("gmail_message_id")
+  gmailThreadId     String?      @map("gmail_thread_id")
+  repliedAt         DateTime?    @map("replied_at") @db.Timestamptz(3)
+  bouncedAt         DateTime?    @map("bounced_at") @db.Timestamptz(3)
+  unsubscribedAt    DateTime?    @map("unsubscribed_at") @db.Timestamptz(3)
+  mediaKitClicks    Int          @default(0) @map("media_kit_clicks")
+  firstClickAt      DateTime?    @map("first_click_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaign OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, contactEmail])
+  @@index([contactEmail, sentAt])
+  @@index([campaignId, status])
+  @@map("outreach_drafts")
+}
+
+/// A business phone to call by hand about a company's fresh jobs. Nothing is dialed automatically.
+model OutreachCall {
+  id            String       @id @default(uuid()) @db.Uuid
+  campaignId    String       @map("campaign_id") @db.Uuid
+  projectSlug   String       @map("project_slug")
+  companyId     String?      @map("company_id") @db.Uuid
+  companyName   String       @map("company_name")
+  phone         String
+  contactName   String?      @map("contact_name")
+  contactTitle  String?      @map("contact_title")
+  postingIds    String[]     @map("posting_ids")
+  jobs          Json
+  talkingPoints String       @map("talking_points")
+  outcome       CallOutcome?
+  notes         String?
+  calledBy      String?      @map("called_by")
+  calledAt      DateTime?    @map("called_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  campaign OutreachCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, phone])
+  @@index([campaignId, outcome])
+  @@map("outreach_calls")
+}

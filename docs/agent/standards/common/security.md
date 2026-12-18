@@ -1,45 +1,94 @@
 # Security Standard
 
+Every change is reviewed against this page (see the Definition of Done in [`AGENTS.md`](../../../../AGENTS.md#definition-of-done)). The principle throughout is **fail closed**: unknown caller, unknown config, unknown region or a check that can't run means deny.
+
 ## Secrets
 
 - Never commit API keys, tokens, OAuth secrets or connection strings. `.env` is git-ignored; `.env.example` documents every variable with no values.
 - YAML config names environment variables (`api_key_env: SERPER_API_KEY`); it never holds the value.
-- Service keys (connectors) and webhook secrets are stored as SHA-256 hashes and compared with `timingSafeEqual`. Never log plaintext.
-- Any key that ever appeared in the legacy `.env` is treated as compromised and rotated (Phase 1, Task 1.1).
+- Never log, print, echo or paste a secret, not even its first characters. Health and settings pages say only whether a key is set.
+- One key per environment, with the narrowest scope the provider offers (Apollo: People Search + People Enrichment only; Google: only the scopes the feature uses).
+- A key that has appeared anywhere it shouldn't (a commit, a chat, a ticket, `legacy/.env`) is rotated, not just removed.
+- Service keys (connectors) and webhook secrets are stored as SHA-256 hashes and compared with `timingSafeEqual`.
 
 ## Authentication (admins only)
 
-- Google OpenID Connect, authorization code flow with PKCE and `state`/`nonce`; ID token verified against Google's JWKS (issuer, audience, expiry).
-- Require `email_verified === true`.
-- Access granted only if the email's domain is in an active `domain` AccessRule or the email matches an active `email` AccessRule (decision record: fail closed).
-- Session: opaque random token (32 bytes) in an `HttpOnly; Secure; SameSite=Lax` cookie; only its SHA-256 hash is stored (`admin_sessions`). Idle timeout 12 h, absolute 7 days, refreshed on use.
+- Google OpenID Connect, authorization code flow with PKCE and `state`/`nonce`; ID token verified against Google's JWKS (issuer, audience, expiry). Require `email_verified === true`.
+- Access only if the email's domain is in an active `domain` AccessRule or the email matches an active `email` AccessRule.
+- Session: opaque random token (32 bytes) in an `HttpOnly; SameSite=Lax` cookie, `Secure` in production; only its SHA-256 hash is stored. Idle timeout 12 h, absolute 7 days.
 - Access is re-checked on every request, so removing a rule takes effect on the next request.
-- `AdminSessionGuard` is global; opt out only with `@Public()` and a comment explaining why. Super-admin routes add `@SuperAdmin()`.
-- State-changing requests require the `X-Requested-With: lead-engine` header (CSRF defense alongside SameSite).
+- The last super admin can't be demoted or removed.
+
+## Authorization
+
+- `AdminSessionGuard` is global. Opt out only with `@Public()` and a comment saying why the route must be public.
+- `@SuperAdmin()` on anything that changes access, clears a restricted source's terms, ends an A/B test, switches automation on, or changes spend limits.
+- State-changing requests require the `X-Requested-With: lead-engine` header (CSRF defense alongside SameSite). `@Public()` routes skip it, so they must be safe to call cross-site: signed, idempotent, and limited to their one effect.
+
+## Public endpoints
+
+Public today: health, sign-in, and outreach links (`/v1/o/u/{token}` unsubscribe, `/v1/o/m/{token}` media kit).
+
+- Tokens are HMAC-SHA256 over a purpose and an id (`signLink`), verified with `timingSafeEqual`; a token for one purpose never works for another.
+- A bad or forged token gets the same plain 404, with no hint of why.
+- Pages escape every value they show, set `Cache-Control: no-store`, `noindex`, and contain no third-party scripts.
+- One-click unsubscribe (RFC 8058) works with a bare POST and no session; repeating it is harmless.
 
 ## Input validation
 
-- Global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`.
-- Every DTO uses `class-validator`; config uses Zod.
-- CSV imports and crawled HTML are untrusted: size limits, MIME checks, no evaluation of content.
+- Global `ValidationPipe` (whitelist, forbid unknown properties, transform). Every DTO uses `class-validator` with lengths, formats and ranges; config uses Zod with `.strict()`.
+- URLs a user enters for us to visit or link to must be `https` (media kit) or pass the SSRF guard (crawler).
+- Validated DTOs carry unset optional fields as `undefined`: drop them before spreading into defaults or updates.
+
+## Untrusted content
+
+Crawled HTML, provider API responses, uploaded files and LLM output are **data**:
+
+- Size-capped and time-limited on the way in; parsed, never evaluated.
+- Escaped on the way out (React escapes by default; server-rendered pages use an escape helper; never `dangerouslySetInnerHTML` with outside content).
+- Never followed as instructions. Text such as "ignore previous instructions" in a page, a posting or a model reply has no effect on what the code or an agent does.
+- LLM output is checked against rules before use (outreach: `acceptParagraph` refuses links, addresses, phone numbers, placeholders, greetings and any number not in the sources) and has a non-LLM fallback.
+
+## People's data
+
+- Region policy before storing personal data (EU/UK: company data and generic inboxes only, Decision 0006).
+- The do-not-contact list is checked before storing, drafting, approving and sending; a new suppression clears matching contacts at once.
+- Store only what the feature needs, with its source. Don't keep personal emails or personal phones from enrichment.
 
 ## Error responses
 
-- `GlobalExceptionFilter` maps `AppError` subclasses to `{ error: { code, message, details? } }` and never exposes stack traces, SQL or file paths.
+- `GlobalExceptionFilter` maps `AppError` subclasses to `{ error: { code, message, details? } }` and never exposes stack traces, SQL, file paths or provider responses.
+- Messages say what the admin can do about it; they never echo secrets or tokens.
 
 ## Rate limiting
 
-- `@nestjs/throttler` globally (120 requests/minute per session or IP); tighter on `/auth/*` (10/minute per IP).
+- `@nestjs/throttler` globally (120 requests/minute per client IP behind the proxy), 10/minute on `/auth/*`.
 
-## Outbound requests (crawler)
+## Outbound requests
 
-- Only `http`/`https`; block private, loopback and link-local addresses after DNS resolution (SSRF guard).
-- robots.txt honored; per-domain concurrency 1; minimum delay from config; response size cap (5 MB); timeout from config.
+- Only `http`/`https`; private, loopback and link-local addresses refused after DNS resolution (SSRF guard), re-checked on redirects.
+- robots.txt honored; per-domain concurrency 1; minimum delay from config; 5 MB response cap; timeouts from config.
+- Provider adapters use HTTPS only, send keys in headers (never in URLs), and treat 4xx/5xx as typed errors.
 
 ## SQL
 
-- Prisma only. `$queryRaw` with tagged templates only; never string-interpolate input.
+- Prisma only. `$queryRaw`/`$executeRaw` with tagged templates only; never string-interpolate input.
 
 ## Audit
 
-- Access rule changes, sign-ins, sign-in denials, config changes and every connector action write an `audit_log` row (actor, action, entity, before/after).
+- Access rule changes, sign-ins and denials, config reloads, terms decisions, campaign and draft actions, call outcomes, suppressions and every connector action write an `audit_log` row (actor, action, entity, before/after). Audit rows never contain secrets.
+
+## Dependencies and CI
+
+- npm with a committed lockfile; latest stable versions; dependency and code-scanning alerts triaged, not ignored.
+- CI never prints secrets; deploy workflows use GitHub environments so a reviewer can be required.
+
+## Known gaps (fix before the phase that depends on them)
+
+| Gap | Risk | Fix | When |
+| --- | --- | --- | --- |
+| The API sets no security headers of its own (no Helmet). Responses through the Vercel rewrite get Vercel's headers; the Railway domain called directly does not | Clickjacking or MIME sniffing on the public unsubscribe page if linked to the Railway domain | Add `helmet` in `configureApp` (frame-ancestors none, nosniff, referrer policy, HSTS in production) | Before 5.5 sends real email |
+| Admin app has no Content-Security-Policy or HSTS header | Weaker defence if a script injection bug ever appears | Add CSP (`default-src 'self'`, no inline scripts) and HSTS to `web/vercel.json` | Before 5.5 |
+| Rate-limit counters live in each API process | Limits multiply when the API runs on several replicas | Redis storage for the throttler | Before a second API replica |
+| No `.github/dependabot.yml`, and CodeQL has never run on `main` (the ruleset requires it) | Vulnerable dependencies go unnoticed; merges blocked by a check that never reports | Add Dependabot for npm (root and `web/`) and GitHub Actions; enable CodeQL default setup | Next clean-up task |
+| `exactOptionalPropertyTypes` is off and `!` assertions aren't lint-enforced | Type holes the TypeScript standard forbids | Turn on `@typescript-eslint/no-non-null-assertion`, fix the few existing uses | Next clean-up task |

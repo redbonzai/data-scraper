@@ -189,6 +189,20 @@ export const projectConfigSchema = z
           "operations manager",
         ],
       }),
+    /** Task 5.4: who outreach email comes from, and the postal address every email must carry (CAN-SPAM). */
+    outreach: z
+      .object({
+        senders: z
+          .array(z.object({ email: z.email(), name: z.string().min(1).max(80) }).strict())
+          .max(10)
+          .default([]),
+        /** Empty until the owner fills it in; campaigns cannot be activated without it. */
+        postal_address: z.string().max(300).default(""),
+        /** One email per contact per this many days, across campaigns. */
+        recontact_days: z.number().int().min(7).max(365).default(30),
+      })
+      .strict()
+      .default({ senders: [], postal_address: "", recontact_days: 30 }),
     target_sources: z
       .array(targetSource)
       .default([])

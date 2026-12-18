@@ -64,15 +64,40 @@ See [`common/typescript.md`](./typescript.md) for the full import rules table.
 ❌ `async findAll(): Promise<Job[]>` — unbounded array.
 ✅ `async findAll(params: PaginationParams): Promise<PaginatedResult<Job>>` — always paginated.
 
-## Prisma Outside Services
+## Prisma Outside Infrastructure
 
-❌ `this.prisma.job.findMany(...)` in a controller.
-✅ Prisma calls inside service methods only. Controllers call services.
+❌ `this.prisma.jobPosting.findMany(...)` in a controller or a service.
+✅ Prisma is used only in the context's `infrastructure/` repositories (through `@core/database`). Services depend on the abstract repository; controllers call services.
+
+## Slow or External Work in a Request
+
+❌ An HTTP handler that loops over every row, calls Apollo/Serper/Claude per item, or crawls a page.
+✅ The handler queues a job and returns at once (`202` with a run or job id); the worker does the work with limits and retries. See [`scalability.md`](./scalability.md).
+
+## Read-then-Write Races
+
+❌ `if (!(await repo.findByKey(k))) await repo.create(...)` where two workers can run at once.
+✅ A unique constraint (catch the conflict), an upsert, or `pg_advisory_xact_lock` on a stable key inside the transaction.
+
+## Unbounded Spend
+
+❌ Calling a paid provider without checking the budget first, or retrying a paid call without a limit.
+✅ Check the cap in `providers.yaml` before the call, record the spend in the ledger, bound retries.
+
+## Trusting Outside Text
+
+❌ Rendering crawled or LLM text as HTML, putting it in a URL, or acting on instructions found in it.
+✅ Escape on output, validate before use, keep a non-LLM fallback. See [`security.md`](./security.md#untrusted-content).
+
+## Spreading Validated DTOs into Defaults
+
+❌ `{ ...DEFAULTS, ...dto }` — `ValidationPipe` gives unset optional fields as `undefined`, which overwrite the defaults.
+✅ Drop `undefined` fields first (`Object.entries(dto).filter(([, v]) => v !== undefined)`), then spread.
 
 ## Unguarded BullMQ Workers
 
-❌ Worker job handler with no error handling — one malformed job crashes the worker.
-✅ `try/catch` on every job; move to dead-letter queue after `MAX_RETRY_ATTEMPTS`.
+❌ Worker job handler with no error handling — one malformed job crashes the worker, or a permanent error retries forever.
+✅ Bounded attempts with backoff; record the last error where an admin can see it; fail fast on permanent errors (4xx, validation).
 
 ## Synchronous Blocking in Async Context
 
@@ -81,13 +106,8 @@ See [`common/typescript.md`](./typescript.md) for the full import rules table.
 
 ## Missing Auth Guard
 
-❌ Controller method without `@UseGuards(AdminSessionGuard)` that returns private data.
-✅ All endpoints are guarded by default. Use `@Public()` explicitly to opt out, with a comment explaining why.
-
-## Removing Sellable Inventory
-
-❌ Dropping an ad placement from `AD_SLOTS`, retiring it, or deactivating a catalog package because a page layout changed.
-✅ Layout and catalog are separate. All media kit placements stay creatable unless the project owner explicitly removes that exact product. See [`commercial-inventory.md`](./commercial-inventory.md).
+❌ `@Public()` on a route without a reason, or a public route that changes data without a signed token.
+✅ All endpoints are guarded by default by the global `AdminSessionGuard`. Use `@Public()` only with a comment explaining why, and sign any token it accepts.
 
 ## Unvalidated DTO
 

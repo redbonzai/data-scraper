@@ -1,0 +1,2 @@
+export const OUTREACH_REPOSITORY = Symbol("OUTREACH_REPOSITORY");
+export const OUTREACH_CLOCK = Symbol("OUTREACH_CLOCK");

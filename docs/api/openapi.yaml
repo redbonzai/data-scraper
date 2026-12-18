@@ -54,6 +54,8 @@ tags:
   description: Project-site accounts, products, checkout links and webhooks (connectors)
 - name: Enrichment
   description: Third-party enrichment (enrichment)
+- name: Outreach
+  description: One-to-one B2B outreach to hiring contacts (outreach)
 paths:
   /health:
     get:
@@ -3077,6 +3079,611 @@ paths:
                 $ref: '#/components/schemas/EnrichmentUsage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/outreach/campaigns:
+    get:
+      tags:
+      - Outreach
+      operationId: listOutreachCampaigns
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: List outreach campaigns
+      parameters:
+      - name: projectSlug
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^[a-z0-9-]+$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OutreachCampaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - Outreach
+      operationId: createOutreachCampaign
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Create an outreach campaign (as a draft)
+      description: The sender must be one of the project's outreach senders and the templates may use only the known merge fields.
+        A new campaign starts as a draft, in approval mode, with the A/B test on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOutreachCampaign'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachCampaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/campaigns/{id}:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Outreach
+      operationId: getOutreachCampaign
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Get an outreach campaign with its draft and call counts
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachCampaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Outreach
+      operationId: updateOutreachCampaign
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Change an outreach campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOutreachCampaign'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachCampaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/campaigns/{id}/activate:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: activateOutreachCampaign
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Activate a campaign so it can create drafts
+      description: Refused (422) until the project's outreach.postal_address is set, because every email must carry it.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachCampaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/campaigns/{id}/pause:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: pauseOutreachCampaign
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Pause a campaign
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachCampaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/outreach/campaigns/{id}/drafts:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: generateOutreachDrafts
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Draft email for every eligible hiring contact, and fill the call list
+      description: One draft per contact per company, covering all of that company's fresh postings. Contacts on the do-not-contact
+        list, in generic-inbox-only regions, already in the campaign, emailed within the recontact window or who ever replied
+        get no draft. Variant B drafts get a short paragraph written by Claude; when it is unavailable or refused the template
+        is used alone. Nothing is sent.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateDraftsResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/outreach/campaigns/{id}/results:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Outreach
+      operationId: getOutreachResults
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: A/B results per variant
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachResults'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/outreach/campaigns/{id}/ab-test/end:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: endOutreachAbTest
+      x-implemented: true
+      x-requires: super_admin
+      x-phase: 5
+      x-context: outreach
+      summary: End the A/B test and keep one variant (super admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - winner
+              properties:
+                winner:
+                  type: string
+                  enum:
+                  - A
+                  - B
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachCampaign'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/drafts:
+    get:
+      tags:
+      - Outreach
+      operationId: listOutreachDrafts
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: The approval queue
+      parameters:
+      - name: campaignId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OutreachDraftStatus'
+      - name: variant
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - A
+          - B
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 120
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OutreachDraft'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/drafts/review:
+    post:
+      tags:
+      - Outreach
+      operationId: reviewOutreachDrafts
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Approve or reject pending drafts
+      description: Drafts that are not pending are skipped. On approval, a draft whose contact has been suppressed since it was
+        created is cancelled instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - decision
+              - ids
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - approve
+                  - reject
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: string
+                    format: uuid
+                reason:
+                  type: string
+                  maxLength: 300
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - approved
+                - rejected
+                - cancelled
+                - skipped
+                properties:
+                  approved:
+                    type: integer
+                  rejected:
+                    type: integer
+                  cancelled:
+                    type: integer
+                  skipped:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/drafts/{id}:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Outreach
+      operationId: getOutreachDraft
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: One draft, with the full text that would be sent
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachDraft'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Outreach
+      operationId: editOutreachDraft
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Edit a pending draft's subject or body (the footer is added on sending and can't be edited)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 8000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachDraft'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/calls:
+    get:
+      tags:
+      - Outreach
+      operationId: listOutreachCalls
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: The call list (a person places every call)
+      parameters:
+      - name: campaignId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: outcome
+        in: query
+        required: false
+        description: An outcome, or open for calls not made yet.
+        schema:
+          type: string
+          enum:
+          - open
+          - spoke
+          - left_message
+          - not_interested
+          - do_not_call
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OutreachCall'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/calls/{id}:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    patch:
+      tags:
+      - Outreach
+      operationId: recordOutreachCall
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Record how a call went
+      description: do_not_call also puts the number on the do-not-contact list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                outcome:
+                  type: string
+                  nullable: true
+                  enum:
+                  - spoke
+                  - left_message
+                  - not_interested
+                  - do_not_call
+                  - null
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 2000
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachCall'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/o/m/{token}:
+    parameters:
+    - $ref: '#/components/parameters/LinkToken'
+    get:
+      tags:
+      - Outreach
+      operationId: openMediaKitLink
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      security: []
+      summary: Media-kit link in an outreach email (counts the click, then redirects)
+      responses:
+        '302':
+          description: Redirect to the campaign's media kit
+        '404':
+          description: Unknown or forged link
+          content:
+            text/html:
+              schema:
+                type: string
+  /v1/o/u/{token}:
+    parameters:
+    - $ref: '#/components/parameters/LinkToken'
+    get:
+      tags:
+      - Outreach
+      operationId: showUnsubscribePage
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      security: []
+      summary: Unsubscribe confirmation page
+      responses:
+        '200':
+          description: A page with one Unsubscribe button
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Unknown or forged link
+          content:
+            text/html:
+              schema:
+                type: string
+    post:
+      tags:
+      - Outreach
+      operationId: unsubscribe
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      security: []
+      summary: Unsubscribe (the page's button, and RFC 8058 one-click from mail providers)
+      description: Adds the address to the do-not-contact list at once. Needs no session or CSRF header. Repeating it is harmless.
+      responses:
+        '200':
+          description: Unsubscribed
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Unknown or forged link
+          content:
+            text/html:
+              schema:
+                type: string
 components:
   securitySchemes:
     sessionCookie:
@@ -3101,6 +3708,21 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LinkToken:
+      name: token
+      in: path
+      required: true
+      description: Signed link token (draft id and signature).
+      schema:
+        type: string
+        maxLength: 120
   responses:
     BadRequest:
       description: Malformed request
@@ -5778,3 +6400,474 @@ components:
       - remaining
       - monthStart
       - byRun
+    OutreachDraftStatus:
+      type: string
+      enum:
+      - pending
+      - approved
+      - rejected
+      - sent
+      - cancelled
+    OutreachJob:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        postedOn:
+          type: string
+          format: date
+          nullable: true
+        url:
+          type: string
+      required:
+      - id
+      - title
+      - city
+      - state
+      - postedOn
+      - url
+    CreateOutreachCampaign:
+      type: object
+      required:
+      - projectSlug
+      - name
+      - senderEmail
+      - subjectTemplate
+      - bodyTemplate
+      - salesCopy
+      - mediaKitUrl
+      properties:
+        projectSlug:
+          type: string
+          pattern: ^[a-z0-9-]+$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        senderEmail:
+          type: string
+          format: email
+          description: One of the project's outreach.senders.
+        subjectTemplate:
+          type: string
+          maxLength: 200
+          description: 'Merge fields: {{first_name}}, {{name}}, {{company}}, {{job_title}}, {{job_titles}}, {{city}}, {{location}},
+            {{posted_date}}, {{personal_paragraph}}, {{media_kit_link}}, {{sender_name}}.'
+        bodyTemplate:
+          type: string
+          maxLength: 5000
+        salesCopy:
+          type: string
+          maxLength: 3000
+          description: The only claims Claude may make in the personal paragraph.
+        mediaKitUrl:
+          type: string
+          format: uri
+          description: https only. Emails link to it through a tracked redirect.
+        dailyCap:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 25
+        sendDays:
+          type: array
+          description: 0 = Sunday … 6 = Saturday.
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+          default:
+          - 1
+          - 2
+          - 3
+          - 4
+          - 5
+        sendStartHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+          default: 9
+        sendEndHour:
+          type: integer
+          minimum: 1
+          maximum: 24
+          default: 16
+    UpdateOutreachCampaign:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        senderEmail:
+          type: string
+          format: email
+        subjectTemplate:
+          type: string
+          maxLength: 200
+        bodyTemplate:
+          type: string
+          maxLength: 5000
+        salesCopy:
+          type: string
+          maxLength: 3000
+        mediaKitUrl:
+          type: string
+          format: uri
+        dailyCap:
+          type: integer
+          minimum: 1
+          maximum: 200
+        sendDays:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+        sendStartHour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        sendEndHour:
+          type: integer
+          minimum: 1
+          maximum: 24
+    OutreachCampaign:
+      allOf:
+      - $ref: '#/components/schemas/CreateOutreachCampaign'
+      - type: object
+        required:
+        - id
+        - senderName
+        - mode
+        - status
+        - abTestActive
+        - abWinner
+        - counts
+        properties:
+          id:
+            type: string
+            format: uuid
+          senderName:
+            type: string
+          mode:
+            type: string
+            enum:
+            - approval
+            - automatic
+          status:
+            type: string
+            enum:
+            - draft
+            - active
+            - paused
+          abTestActive:
+            type: boolean
+          abWinner:
+            type: string
+            nullable: true
+            enum:
+            - A
+            - B
+            - null
+          createdBy:
+            type: string
+            nullable: true
+          createdAt:
+            type: string
+            format: date-time
+          updatedAt:
+            type: string
+            format: date-time
+          counts:
+            type: object
+            properties:
+              pending:
+                type: integer
+              approved:
+                type: integer
+              rejected:
+                type: integer
+              sent:
+                type: integer
+              cancelled:
+                type: integer
+              calls:
+                type: integer
+              callsDone:
+                type: integer
+    GenerateDraftsResult:
+      type: object
+      required:
+      - created
+      - calls
+      - skipped
+      - paragraphFallbacks
+      properties:
+        created:
+          type: integer
+        calls:
+          type: integer
+          description: Call-list entries added.
+        skipped:
+          type: object
+          description: Contacts left out, by reason.
+          additionalProperties:
+            type: integer
+        paragraphFallbacks:
+          type: integer
+          description: Variant B drafts that used the template alone.
+    OutreachDraft:
+      type: object
+      required:
+      - id
+      - campaignId
+      - campaignName
+      - companyName
+      - contactEmail
+      - jobs
+      - variant
+      - subject
+      - body
+      - text
+      - status
+      - unsubscribeUrl
+      - mediaKitLink
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        campaignName:
+          type: string
+        projectSlug:
+          type: string
+        senderEmail:
+          type: string
+        senderName:
+          type: string
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        companyName:
+          type: string
+        companyDomain:
+          type: string
+          nullable: true
+        contactEmail:
+          type: string
+        contactName:
+          type: string
+          nullable: true
+        contactTitle:
+          type: string
+          nullable: true
+        contactSource:
+          type: string
+        contactId:
+          type: string
+          format: uuid
+          nullable: true
+        postingIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutreachJob'
+        variant:
+          type: string
+          enum:
+          - A
+          - B
+        personalParagraph:
+          type: string
+          nullable: true
+        paragraphFallback:
+          type: boolean
+          description: Variant B, but Claude's paragraph was unavailable or refused.
+        subject:
+          type: string
+        body:
+          type: string
+        text:
+          type: string
+          description: Body plus the footer (sender, postal address, reason, unsubscribe link), exactly as it would be sent.
+        status:
+          $ref: '#/components/schemas/OutreachDraftStatus'
+        reviewedBy:
+          type: string
+          nullable: true
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectReason:
+          type: string
+          nullable: true
+        sentAt:
+          type: string
+          format: date-time
+          nullable: true
+        repliedAt:
+          type: string
+          format: date-time
+          nullable: true
+        bouncedAt:
+          type: string
+          format: date-time
+          nullable: true
+        unsubscribedAt:
+          type: string
+          format: date-time
+          nullable: true
+        mediaKitClicks:
+          type: integer
+        firstClickAt:
+          type: string
+          format: date-time
+          nullable: true
+        unsubscribeUrl:
+          type: string
+        mediaKitLink:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OutreachCall:
+      type: object
+      required:
+      - id
+      - campaignId
+      - companyName
+      - phone
+      - jobs
+      - talkingPoints
+      - outcome
+      properties:
+        id:
+          type: string
+          format: uuid
+        campaignId:
+          type: string
+          format: uuid
+        projectSlug:
+          type: string
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        companyName:
+          type: string
+        phone:
+          type: string
+        contactName:
+          type: string
+          nullable: true
+        contactTitle:
+          type: string
+          nullable: true
+        postingIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutreachJob'
+        talkingPoints:
+          type: string
+        outcome:
+          type: string
+          nullable: true
+          enum:
+          - spoke
+          - left_message
+          - not_interested
+          - do_not_call
+          - null
+        notes:
+          type: string
+          nullable: true
+        calledBy:
+          type: string
+          nullable: true
+        calledAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OutreachVariantStats:
+      type: object
+      properties:
+        drafts:
+          type: integer
+        approved:
+          type: integer
+        sent:
+          type: integer
+        replied:
+          type: integer
+        clicked:
+          type: integer
+        unsubscribed:
+          type: integer
+        bounced:
+          type: integer
+        replyRate:
+          type: number
+          nullable: true
+    OutreachResults:
+      type: object
+      required:
+      - A
+      - B
+      - replyRateDifference
+      - moreSendsNeeded
+      - abTestActive
+      - abWinner
+      properties:
+        A:
+          $ref: '#/components/schemas/OutreachVariantStats'
+        B:
+          $ref: '#/components/schemas/OutreachVariantStats'
+        replyRateDifference:
+          type: number
+          nullable: true
+          description: B's reply rate minus A's, in percentage points.
+        moreSendsNeeded:
+          type: integer
+          nullable: true
+          description: More sends per variant before the difference is meaningful (95% confidence, 80% power).
+        abTestActive:
+          type: boolean
+        abWinner:
+          type: string
+          nullable: true
+          enum:
+          - A
+          - B
+          - null

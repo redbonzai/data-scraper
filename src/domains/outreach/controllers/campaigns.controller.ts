@@ -1,0 +1,99 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
+import { CurrentAdmin, SuperAdmin, type CurrentAdminUser } from "@core/auth";
+import type { AbResult } from "../domain/ab-test.js";
+import type { CampaignView } from "../domain/views.js";
+import {
+  CreateCampaignBody,
+  EndAbTestBody,
+  ListCampaignsQuery,
+  UpdateCampaignBody,
+} from "../dto/outreach.dto.js";
+import { CampaignsService } from "../services/campaigns.service.js";
+import { DraftsService, type GenerateResult } from "../services/drafts.service.js";
+
+/** Only the fields the request sent (validated DTOs carry the rest as undefined). */
+const given = <T extends object>(o: T) =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as {
+    [K in keyof T]-?: Exclude<T[K], undefined>;
+  };
+
+const DEFAULTS = { dailyCap: 25, sendDays: [1, 2, 3, 4, 5], sendStartHour: 9, sendEndHour: 16 };
+
+@Controller({ path: "outreach/campaigns", version: "1" })
+export class CampaignsController {
+  constructor(
+    private readonly campaigns: CampaignsService,
+    private readonly drafts: DraftsService,
+  ) {}
+
+  @Get()
+  list(@Query() q: ListCampaignsQuery): Promise<CampaignView[]> {
+    return this.campaigns.list(q.projectSlug);
+  }
+
+  @Post()
+  create(@Body() body: CreateCampaignBody, @CurrentAdmin() admin: CurrentAdminUser): Promise<CampaignView> {
+    const { projectSlug, ...rest } = body;
+    return this.campaigns.create(projectSlug, { ...DEFAULTS, ...given(rest) }, admin.email);
+  }
+
+  @Get(":id")
+  get(@Param("id", ParseUUIDPipe) id: string): Promise<CampaignView> {
+    return this.campaigns.get(id);
+  }
+
+  @Patch(":id")
+  update(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: UpdateCampaignBody,
+    @CurrentAdmin() admin: CurrentAdminUser,
+  ): Promise<CampaignView> {
+    return this.campaigns.update(id, given(body), admin.email);
+  }
+
+  @Post(":id/activate")
+  @HttpCode(200)
+  activate(
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentAdmin() admin: CurrentAdminUser,
+  ): Promise<CampaignView> {
+    return this.campaigns.setStatus(id, "active", admin.email);
+  }
+
+  @Post(":id/pause")
+  @HttpCode(200)
+  pause(
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentAdmin() admin: CurrentAdminUser,
+  ): Promise<CampaignView> {
+    return this.campaigns.setStatus(id, "paused", admin.email);
+  }
+
+  /** Drafts email for every eligible hiring contact of a fresh posting, and fills the call list. Nothing is sent. */
+  @Post(":id/drafts")
+  @HttpCode(200)
+  generate(
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentAdmin() admin: CurrentAdminUser,
+  ): Promise<GenerateResult> {
+    return this.drafts.generate(id, admin.email);
+  }
+
+  @Get(":id/results")
+  results(
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<AbResult & { abTestActive: boolean; abWinner: "A" | "B" | null }> {
+    return this.campaigns.results(id);
+  }
+
+  @Post(":id/ab-test/end")
+  @SuperAdmin()
+  @HttpCode(200)
+  endAbTest(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: EndAbTestBody,
+    @CurrentAdmin() admin: CurrentAdminUser,
+  ): Promise<CampaignView> {
+    return this.campaigns.endAbTest(id, body.winner, admin.email);
+  }
+}

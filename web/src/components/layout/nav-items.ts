@@ -1,4 +1,4 @@
-import { Briefcase, Building2, Crosshair, Gauge, Globe, KanbanSquare, Search, Settings, Upload, Users } from "lucide-react";
+import { Briefcase, Building2, Crosshair, Gauge, Globe, KanbanSquare, Mail, Search, Settings, Upload, Users } from "lucide-react";
 import type { ComponentType } from "react";
 
 export interface NavItem {
@@ -21,6 +21,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Sites", to: "/sites", icon: Globe, phase: 3 },
   { label: "Companies", to: "/companies", icon: Building2, phase: 4 },
   { label: "Contacts", to: "/contacts", icon: Users, phase: 5 },
+  { label: "Outreach", to: "/outreach", icon: Mail, phase: 5, ready: true },
   { label: "Pipeline", to: "/pipeline", icon: KanbanSquare, phase: 6 },
   { label: "Imports & exports", to: "/exchange", icon: Upload, phase: 7 },
   { label: "Settings", to: "/settings", icon: Settings, phase: 2 },

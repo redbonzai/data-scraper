@@ -7,7 +7,7 @@
 - Mock all I/O: repositories (abstract classes) with `jest-mock-extended`, ports with their fake adapters. No real DB, Redis or HTTP.
 - Domain functions (value objects, scoring, state machines) are tested directly with no mocks.
 - `afterEach(() => jest.clearAllMocks())`.
-- Deterministic fixtures via factories in `test/helpers/factories/`.
+- Deterministic fixtures: small factory functions (`campaign(overrides)`, `posting(overrides)`) at the top of the spec; a fixed clock injected through the service's optional `now` parameter.
 - Coverage ≥ 90% global (statements, branches, lines, functions), enforced in `test/jest-unit.json`.
 
 ## Four required categories per public method
