@@ -10,7 +10,7 @@ This file is a **constitution**, not a workflow. It defines **what is allowed**,
 
 ## Repository Intent
 
-Lead Engine is a **reusable lead-finding and sales-pipeline service**. It searches the web for businesses that match a project's target market, crawls their sites politely, extracts company and contact data with provenance, and runs the results through configurable drag-and-drop sales pipelines. Each website Lead Engine sells for is onboarded as a **Project** through one YAML file plus an optional connector. The first project is **WarehouseJobs.com** (`orange-collar-jobs`).
+Lead Engine is a **reusable lead-finding, outreach and sales-pipeline service**. It searches the web and named job sources for businesses that match a project's target market, crawls their sites politely, extracts company and contact data with provenance, finds the hiring contact for each fresh posting, drafts one-to-one outreach that a person approves, and runs the results through configurable drag-and-drop sales pipelines. Each website Lead Engine sells for is onboarded as a **Project** through one YAML file plus an optional connector. The first project is **WarehouseJobs.com** (`orange-collar-jobs`).
 
 ### Technology Stack
 
@@ -25,7 +25,7 @@ Lead Engine is a **reusable lead-finding and sales-pipeline service**. It search
 ### Repository Structure
 
 ```
-data-scraper-marketing/        (Lead Engine)
+data-scraper/                  (Lead Engine)
 ├── src/                       ← NestJS API + worker (one codebase, two entry points)
 │   ├── core/                  ← @Global cross-cutting infrastructure, no business rules
 │   └── domains/               ← one folder per bounded context
@@ -46,6 +46,7 @@ data-scraper-marketing/        (Lead Engine)
 This repository prioritizes:
 
 - Correctness over speed
+- Security, scalability and usability as acceptance criteria, not afterthoughts (see the three standards below)
 - Explicit contracts (OpenAPI, YAML config schema, port interfaces) before implementation
 - Typed errors, audit trails and fail-closed guards
 - Bounded contexts with hard boundaries (domain-driven design)
@@ -88,7 +89,7 @@ Domain                                (pure TypeScript: entities, value objects,
         ↓
 Repositories (abstract) ← Infrastructure (Prisma implementations + mappers)
         ↓
-src/core/*  (database + outbox, queue, storage, fetch, llm, google, auth, audit, error, config, logging, health)
+src/core/*  (database + outbox, queue, storage, fetch, llm, auth, audit, error, config, validation, logging, health)
 ```
 
 ### Directory rules
@@ -140,7 +141,18 @@ Full design: [`docs/agent/analysis/domain-design.md`](./docs/agent/analysis/doma
 - Directed searches read only named target sources. A source whose terms prohibit automated collection is never contacted until a super admin records a basis for clearing it (Decision 0014).
 - Every stored value records its source page and confidence.
 - Region policy is checked before storing personal data. EU/UK: company data and generic inboxes only until counsel signs off (Decision 0006).
-- Mailchimp receives opted-in contacts only. No cold email is planned (Decision 0007).
+- Mailchimp receives opted-in contacts only (Decision 0007).
+
+---
+
+## Outreach Rule (Hard Rule)
+
+- One-to-one email to the hiring contact of a fresh posting only, from a mailbox listed in the project's `outreach.senders` (Decision 0013). Never bulk, never to a bought or scraped list.
+- Every contact passes the eligibility rules in `outreach/domain/eligibility.ts` when a draft is created, when it is approved and immediately before it is sent. A new rule goes there, nowhere else.
+- A person approves every email until a super admin switches a campaign to automatic mode, which requires the conditions in plan.md Task 5.6.
+- Every email carries the footer the template cannot remove: sender, postal address, reason, one-click unsubscribe. An unsubscribe takes effect before the next draft.
+- LLM-written text is untrusted: it is checked (`acceptParagraph`) and falls back to the template; it may only state facts from the posting and the campaign's sales copy.
+- A person places every phone call. Nothing dials automatically.
 
 ---
 
@@ -170,6 +182,33 @@ Standards: [`docs/agent/standards/common/security.md`](./docs/agent/standards/co
 - DTOs validated with `class-validator`; config validated with Zod.
 - Typed errors from `src/core/error/`; no stack traces or internals in responses.
 - Service keys and webhook secrets are stored hashed and compared in constant time.
+- Public links (unsubscribe, tracking) are HMAC-signed, verified in constant time, and reveal nothing for a bad token.
+- Anything read from outside (crawled HTML, API responses, LLM output, uploaded files) is untrusted data: validated, size-capped, escaped on output, never executed or obeyed.
+- Least privilege for every key: the narrowest scope the provider offers, one key per environment, rotated when exposed.
+
+---
+
+## Scalability-by-Default (Hard Rule)
+
+Standards: [`docs/agent/standards/common/scalability.md`](./docs/agent/standards/common/scalability.md)
+
+- The API and the worker are stateless and safe to run as several replicas: no in-process state that must be shared (locks, counters, schedules, caches) unless it is only an optimisation.
+- Anything that calls an outside service, touches more than one page of rows or can take more than a couple of seconds runs in a queue job, never inside an HTTP request.
+- Every list endpoint and repository query is paginated or bounded; every loop over data is batched.
+- Every job is idempotent and retry-safe; concurrent writers are serialised with a database lock or a unique constraint, never with a read-then-write.
+- Every outside call has a timeout, a retry limit with backoff, and a spend cap where it costs money.
+- New queries that filter or sort have an index; migrations are backwards compatible with the running code.
+
+---
+
+## Usability-by-Default (Hard Rule)
+
+Standards: [`docs/agent/standards/common/usability.md`](./docs/agent/standards/common/usability.md)
+
+- Every screen has loading, empty, error and success states, and says what to do next in plain words.
+- Every refusal explains why and how to fix it (the field, the rule, the setting). Error messages are written for the admin, not the developer.
+- Anything that spends money, contacts people or cannot be undone shows what will happen first and needs a deliberate action.
+- Accessible by default: labelled controls, keyboard operable, readable contrast; tests find elements by role and label.
 
 ---
 
@@ -186,6 +225,8 @@ npm run api:validate         # OpenAPI
 npm --prefix web run lint && npm --prefix web run type-check && npm --prefix web test   # when web/ is touched
 ```
 
+A change is **done** only when it also meets the Definition of Done in [`AGENTS.md`](./AGENTS.md#definition-of-done): security, scalability and usability checklists, docs updated, and a hand-off with a conventional commit message and a list of deliverables.
+
 **STOP** if a build, type-check, test, lint, boundary check or coverage threshold fails, or if an endpoint is implemented without updating the OpenAPI spec first. Agents may not skip gates, bypass CI or merge with known failures.
 
 ---
@@ -196,3 +237,9 @@ npm --prefix web run lint && npm --prefix web run type-check && npm --prefix web
 - Changing the data-collection rules above
 - Creating or changing billed production infrastructure
 - Any destructive data migration
+- Turning on anything that contacts people or spends money unattended (schedules, automatic outreach)
+
+## Repository Operations
+
+- Agents do not commit, push, merge or deploy unless the owner asks in the current task; they hand over a commit message and a deliverables list.
+- Agents never delete files on the owner's machine without permission; never print, paste or echo secrets, not even part of one.

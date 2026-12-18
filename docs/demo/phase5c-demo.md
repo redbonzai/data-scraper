@@ -1,0 +1,13 @@
+# Phase 5c demo: outreach campaigns, drafts and the call list
+
+Prerequisites: API and worker running with the Phase 5c migration applied; fresh postings with hiring contacts (`docs/demo/phase5b-demo.md`). In the project config (`config/projects/warehousejobs.yaml`) set `outreach.postal_address` to warehousejobs.com's postal address, then reload projects (Settings → Projects → Reload, super admin) or restart the API. For Claude's paragraph set `ANTHROPIC_API_KEY` and `EXTRACTION_MODEL`; without them, variant B drafts use the template alone and say so. Nothing in this demo sends email (Task 5.5).
+
+1. **Outreach → Campaigns → New campaign**: name, sender (Brian or Support), subject and email template with merge fields, the sales copy, the media kit link (https), emails per day and the send window. A misspelt merge field (`{{frist_name}}`) is refused with its name.
+2. **Activate**: refused until the postal address is in the project config; then the campaign is *active*.
+3. **Create drafts**: one draft per contact per company, all of the company's fresh jobs in one email. The message says how many drafts and call-list entries were made, and who was left out and why (on the do-not-contact list, region keeps generic inboxes only, already in this campaign, emailed recently, already replied). Running it again adds nothing new.
+4. **Approval queue**: each draft shows the contact and where they came from, the jobs (link, place, posted date), its A/B variant, and the full email exactly as it would go out, ending with the sender, postal address, the reason and the unsubscribe link. *Edit* changes subject and body (the footer can't be edited). *Approve*, *Reject* (with an optional reason), or tick several and approve them together.
+5. **Unsubscribe link**: open a draft's unsubscribe link in a private window (no sign-in): a page with one button. Click it: the address is on Settings → Suppressions at once. Approving that draft now cancels it.
+6. **Media kit link**: opening it redirects to the media kit and the draft shows *media kit opened*.
+7. **Call list**: companies with a business phone, whom to ask for, and talking points. Choose an outcome; *Do not call again* puts the number on the do-not-contact list.
+8. **A/B results** on the campaign: drafts, sent, replies, reply rate, media-kit opens and unsubscribes per variant, the difference in points and how many more sends it needs. Only a super admin sees *End test: keep A / keep B*.
+9. **Gate checks**: `npm run test:cov`, `npm run test:integration` (campaign → drafts → unsubscribe → approval), `npm run test:e2e` (auth, CSRF, super-admin rule, public links), `npm test` in `web/`.

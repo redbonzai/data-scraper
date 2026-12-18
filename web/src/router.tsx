@@ -24,6 +24,7 @@ import { SitesPage } from "@/routes/sites/sites";
 import { CompaniesPage } from "@/routes/companies/companies";
 import { CompanyDetailPage } from "@/routes/companies/company-detail";
 import { SuppressionsPage } from "@/routes/settings/suppressions";
+import { OutreachPage } from "@/routes/outreach/outreach";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -120,6 +121,16 @@ const jobPostingsRoute = createRoute({
     return <JobPostingsPage key={source ?? "all"} {...(source ? { source } : {})} />;
   },
 });
+const outreachRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/outreach",
+  validateSearch: (s: Record<string, unknown>): { tab?: "campaigns" | "drafts" | "calls" } =>
+    s.tab === "drafts" || s.tab === "calls" || s.tab === "campaigns" ? { tab: s.tab } : {},
+  component: function OutreachRoute() {
+    const { tab } = outreachRoute.useSearch();
+    return <OutreachPage tab={tab ?? "campaigns"} />;
+  },
+});
 const sitesRoute = createRoute({ getParentRoute: () => appRoute, path: "/sites", component: SitesPage });
 const siteRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -176,6 +187,7 @@ export const routeTree = rootRoute.addChildren([
     runRoute,
     directedRoute,
     jobPostingsRoute,
+    outreachRoute,
     sitesRoute,
     siteRoute,
     companiesRoute,

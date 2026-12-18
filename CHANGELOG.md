@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Docs — README, agent rules and standards brought up to date (2026-12-18)
+
+- README rewritten: use cases, how it works, what's built, prerequisites by feature, setup (Docker and local), testing, day-to-day operation (screens, queues, config changes, costs, health, common problems), codebase structure, a step-by-step guide and checklist for onboarding a new project, connector integration, deployment, security summary.
+- `CLAUDE.md`: new hard rules for outreach, scalability and usability; least-privilege keys, signed public links and untrusted outside content added to security; repository operations; stale statements removed.
+- `AGENTS.md`: how a task runs from contract to hand-off, a Definition of Done with security, scalability and usability checklists, the hand-off format, and agent boundaries for secrets, spend and outside text.
+- New standards: `scalability.md`, `usability.md`. Security, anti-patterns, TypeScript, architecture and testing standards corrected to match the code. Each standard lists its known gaps; the ones needed before real email are now part of Task 5.5.
+- Domain design: the `outreach` context, its links to other contexts, and its vocabulary.
+- Outreach: two non-null assertions removed (a company whose record can't be read is treated as generic-inboxes-only).
+
+### Phase 5c — Outreach campaigns, drafts and the call list (2026-12-15)
+
+- New `outreach` context (Decision 0013: one-to-one B2B email to hiring contacts, approved by a person). Campaigns hold the sender (from the project's `outreach.senders`), subject and body templates with merge fields, sales copy, media kit link, daily cap and send window; a campaign can't be activated until `outreach.postal_address` is set in the project config.
+- Drafts: one per contact per company with all of its fresh jobs; the eligibility rules (do-not-contact list, EU/UK generic inboxes only, already in the campaign, emailed within `recontact_days`, ever replied) run when drafts are created and again on approval. Every email ends with a footer the template can't remove: sender, postal address, reason and a one-click unsubscribe link.
+- A/B test per campaign: variant A is the template only, B adds a short paragraph from Claude, grounded in the posting and the sales copy and checked before use (no links, addresses, phone numbers, greetings or made-up numbers; otherwise the template is used alone). The variant is fixed per contact. Results per variant with the reply-rate difference and the sends still needed; a super admin ends the test.
+- Call list for contacts with a business phone, with talking points and outcomes; *do not call* suppresses the number.
+- Public links (no sign-in, signed with `SESSION_SECRET`): unsubscribe page and RFC 8058 one-click (`/v1/o/u/{token}`), tracked media-kit redirect (`/v1/o/m/{token}`).
+- API: `/v1/outreach/campaigns` (list, create, get, update, activate, pause, drafts, results, ab-test/end), `/v1/outreach/drafts` (list, get, edit, review), `/v1/outreach/calls` (list, record). Every change is audit-logged.
+- Admin app: **Outreach** with Campaigns, Approval queue and Call list.
+- Database: `outreach_campaigns`, `outreach_drafts`, `outreach_calls` (migration `20261215225903_phase5_outreach`). Project config: `outreach` (senders, postal_address, recontact_days).
+
 ### Phase 5b — Hiring contact for each posting (2026-12-15)
 
 - Every fresh posting gets a hiring contact, found in order: the person the posting names; a recruiting person or inbox on the company's own site; **Apollo** near the job (city, then state, then anywhere; verified work emails at the company's domain only); the company's general inbox or main phone. Each step tried is shown, with the reason when nothing is found (Decision 0015).

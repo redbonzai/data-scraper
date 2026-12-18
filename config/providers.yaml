@@ -44,7 +44,7 @@ llm_extraction:
   monthly_budget_usd: 50
 outreach:
   mailchimp: { enabled: false, api_key_env: MAILCHIMP_API_KEY, server_prefix_env: MAILCHIMP_SERVER_PREFIX, opted_in_only: true }   # Decision 0007
-  cold_email: { provider: null, enabled: false, sending_domain: null }   # not planned; owner decision required to enable
+  cold_email: { provider: null, enabled: false, sending_domain: null }   # bulk cold email: never. One-to-one outreach is per project (outreach in projects/*.yaml, Decision 0013)
 google:
   oauth_client_id_env: GOOGLE_CLIENT_ID
   oauth_client_secret_env: GOOGLE_CLIENT_SECRET

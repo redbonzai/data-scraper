@@ -8,12 +8,11 @@ The authoritative rules are in [`CLAUDE.md`](../../../../CLAUDE.md) (Architectur
 | ------------- | ------------------------------------------------------------------------ |
 | `config`      | Env (Zod) + YAML config loader (`providers.yaml`, `projects/*.yaml`)     |
 | `database`    | `PrismaService`, `OutboxService`, `OutboxRelay`, `@OnDomainEvent`        |
-| `queue`       | BullMQ connection, queue factory, dead-letter handling                   |
-| `storage`     | S3-compatible object storage (MinIO / R2)                                |
+| `queue`       | BullMQ connection (Redis), queue registration, key prefix               |
+| `storage`     | S3-compatible object storage (Cloudflare R2; off when `S3_BUCKET` is empty) |
 | `fetch`       | robots-aware polite HTTP client with SSRF guard                          |
-| `llm`         | LLM client (provider-agnostic)                                           |
-| `google`      | Google API client (OIDC discovery, Sheets later)                         |
-| `auth`        | Google OIDC, sessions, `AdminSessionGuard`, `@Public()`, `@SuperAdmin()`, `@CurrentAdmin()` |
+| `llm`         | `LlmClient` (`complete`, `enabled`), configured by `providers.yaml` `llm_extraction`; output is untrusted |
+| `auth`        | Google OIDC client (PKCE, nonce), sessions, `AdminSessionGuard`, `@Public()`, `@SuperAdmin()`, `@CurrentAdmin()` |
 | `audit`       | `AuditService.record()`                                                  |
 | `error`       | `AppError` family + `GlobalExceptionFilter`                              |
 | `validation`  | Global `ValidationPipe` config, shared validators                        |
@@ -29,3 +28,4 @@ The authoritative rules are in [`CLAUDE.md`](../../../../CLAUDE.md) (Architectur
 2. `domains/` import other contexts only through their barrel.
 3. Only `core/` modules are `@Global()`.
 4. `legacy/` is never imported.
+5. A new `core/` module needs Senior Engineer approval: it must be technical, used by two or more contexts, and free of business words.

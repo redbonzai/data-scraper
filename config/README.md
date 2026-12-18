@@ -59,11 +59,29 @@ Limits live in `providers.yaml`: `discovery.max_pages_per_directed_run` and `job
 
 `hiring_contacts.titles` (per project) lists who to look for at an employer when a posting names no contact, most wanted first. Apollo settings live in `providers.yaml`: `enrichment.providers.apollo` (on/off, key variable `APOLLO_API_KEY`, `credits_per_month` cap) and `enrichment.hiring_contacts` (`cache_days`, `max_reveals_per_posting`). Set `ENRICHMENT_FAKE=true` locally to use a fake Apollo that spends nothing.
 
+## Outreach
+
+`outreach` (per project, Task 5.4, Decision 0013) lists who may send and what every email must carry:
+
+```yaml
+outreach:
+  senders:                          # mailboxes on the project's own domain; campaigns pick one
+    - { email: bstaley@warehousejobs.com, name: "Brian Staley, CEO" }
+  postal_address: "…"               # required before any campaign can be activated (in every email's footer)
+  recontact_days: 30                # don't email the same address again within this many days (7–365)
+```
+
+The Claude paragraph for A/B variant B uses `llm_extraction` in `providers.yaml` (`ANTHROPIC_API_KEY`, `EXTRACTION_MODEL`); without them the template is sent alone. `outreach.mailchimp` in `providers.yaml` stays opted-in only (Decision 0007).
+
 ## Onboarding a new project
 
+The full walkthrough, with a section-by-section table and a checklist, is in the [README](../README.md#onboard-a-new-project). In short:
+
 1. Copy `projects/warehousejobs.yaml` to `projects/<slug>.yaml`; set `slug`, `name`, `connector: none` (or a connector adapter name).
-2. Adjust `segments`, `regions`, `search_profiles`, `relevance`, `pipelines`.
-3. `npm run config:check` locally, then deploy (or `POST /api/v1/projects/reload` as a super admin).
+2. Adjust `segments`, `regions`, `search_profiles`, `relevance`, `directed_searches`, `target_sources`, `hiring_contacts`, `outreach`, `pipelines`.
+3. `npm run config:check` locally, then deploy (or press **Settings → Projects → Reload** as a super admin).
+
+After changing a Zod schema, regenerate the editor schemas with `npm run config:schema`.
 
 ## Editor support
 

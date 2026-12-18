@@ -7,14 +7,17 @@ Lead Engine follows the same domain-driven layout as orange-collar-jobs, opencla
 ```
 Core flow (each arrow = a domain event through the outbox)
 
-  discovery ──JobPostingFound──▶ jobs
+  discovery ──JobPostingFound──▶ jobs ──(queue: hiring-contacts)──▶ enrichment (Apollo)
+                                   │
+                                   └──(read: fresh postings + hiring contacts)──▶ outreach ──▶ Gmail (Task 5.5)
   discovery ──SearchHitAccepted──▶ crawling ──PageFetched──▶ extraction ──FindingsExtracted──▶ leads
                                                                                             │
                                                      CompanyDiscovered / CompanyUpdated     ▼
                                                                                          pipeline ◀──▶ connectors ◀──▶ project sites (warehousejobs API)
 Supporting:  projects · compliance · data-exchange · enrichment · admin-access
+Engagement:  outreach (reads jobs, leads, compliance, projects; writes suppressions through compliance)
 Read model:  reporting
-Shared:      src/core (config, database + outbox, queue, storage, fetch, llm, google, auth, audit, error, validation, logging, health)
+Shared:      src/core (config, database + outbox, queue, storage, fetch, llm, auth, audit, error, validation, logging, health)
 ```
 
 ## Bounded contexts
@@ -34,6 +37,7 @@ Shared:      src/core (config, database + outbox, queue, storage, fetch, llm, go
 | `data-exchange` | Supporting         | ImportJob; ExportJob                                                        | `ImportCompleted`, `ExportCompleted`                             | 5–7   |
 | `connectors`    | Core               | ConnectorLink                                                               | `AccountLinked`, `CheckoutLinkIssued`, `OrderPaid`, `SubscriptionChanged` | 9 |
 | `enrichment`    | Supporting         | EnrichmentLookup (cache + credit ledger); Apollo people search and reveal   | none (called by jobs for hiring contacts)                        | 5, 10 |
+| `outreach`      | Core               | Campaign; Draft (one per contact per campaign, A/B variant, review state, tracking); Call (call-list entry) | none yet (`DraftSent`, `ReplyReceived` in Task 5.5) | 5     |
 
 Phase 1 creates every context as an empty module with its barrel so boundaries are enforced from day one.
 
@@ -42,7 +46,7 @@ Phase 1 creates every context as an empty module with its barrel so boundaries a
 - **Synchronous reads** go through the owner's exported query service (`LeadsQueryService.getCompanySummary(id)`).
 - **Asynchronous handoffs** go through domain events: the producer writes `OutboxEvent` in the same Prisma transaction; `OutboxRelay` publishes to the BullMQ `domain-events` queue; consumers register `@OnDomainEvent('<Name>')` handlers that are idempotent by event id. (Decision 0003)
 - **Anti-corruption layer:** `connectors` translates project-site terms (warehousejobs Company/Package/Order/Subscription) into Lead Engine terms (Account/Product/Sale). Site types never leave `connectors/adapters/<site>/`.
-- **Policy checks:** `compliance` is consulted before any contact is stored for a region, exported or synced to an outreach tool.
+- **Policy checks:** `compliance` is consulted before any contact is stored for a region, exported or synced to an outreach tool. `outreach` runs its eligibility rules (`outreach/domain/eligibility.ts`) on top of it when drafting, approving and sending, and adds suppressions through `SuppressionsService` (unsubscribe, do not call), never by writing compliance tables.
 
 ## Ubiquitous language
 
@@ -65,6 +69,13 @@ Phase 1 creates every context as an empty module with its barrel so boundaries a
 | Account        | The company as it exists in a connected project                   | customer, employer           |
 | Product        | Something a project sells (a warehousejobs package)               | plan, package                |
 | Sale           | A paid order on a card, reported by a connector                   | deal, conversion             |
+| Hiring Contact | The person or inbox to approach about one job posting, with where it came from | recruiter (unless it is one), lead |
+| Campaign       | A sender, template, sales copy, media kit and schedule for outreach | sequence, blast               |
+| Draft          | One email to one contact about their company's fresh jobs, waiting for or past review | message, email (before it is sent) |
+| Approval Queue | Drafts waiting for a person to approve, edit or reject             | inbox, outbox                |
+| Variant        | A (template only) or B (template plus Claude's personal paragraph), fixed per contact | version, test group |
+| Call List      | Contacts with a business phone, with talking points and an outcome  | dialer                       |
+| Do-not-contact list | Suppressed emails, phones and domains, checked everywhere     | blacklist, blocklist         |
 
 ## Folder layout (every context)
 

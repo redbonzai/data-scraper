@@ -417,3 +417,116 @@ export interface EnrichmentUsage {
   monthStart: string;
   byRun: { runId: string; credits: number }[];
 }
+
+export type OutreachVariant = "A" | "B";
+export type OutreachDraftStatus = "pending" | "approved" | "rejected" | "sent" | "cancelled";
+export type CallOutcome = "spoke" | "left_message" | "not_interested" | "do_not_call";
+
+export interface OutreachJob {
+  id: string;
+  title: string;
+  city: string | null;
+  state: string | null;
+  postedOn: string | null;
+  url: string;
+}
+
+export interface OutreachCampaignInput {
+  name: string;
+  senderEmail: string;
+  subjectTemplate: string;
+  bodyTemplate: string;
+  salesCopy: string;
+  mediaKitUrl: string;
+  dailyCap: number;
+  sendDays: number[];
+  sendStartHour: number;
+  sendEndHour: number;
+}
+
+export interface OutreachCampaign extends OutreachCampaignInput {
+  id: string;
+  projectSlug: string;
+  senderName: string;
+  mode: "approval" | "automatic";
+  status: "draft" | "active" | "paused";
+  abTestActive: boolean;
+  abWinner: OutreachVariant | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  counts: { pending: number; approved: number; rejected: number; sent: number; cancelled: number; calls: number; callsDone: number };
+}
+
+export interface GenerateDraftsResult {
+  created: number;
+  calls: number;
+  skipped: Record<string, number>;
+  paragraphFallbacks: number;
+}
+
+export interface OutreachDraft {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  senderEmail: string;
+  senderName: string;
+  companyId: string | null;
+  companyName: string;
+  companyDomain: string | null;
+  contactEmail: string;
+  contactName: string | null;
+  contactTitle: string | null;
+  contactSource: string;
+  jobs: OutreachJob[];
+  variant: OutreachVariant;
+  personalParagraph: string | null;
+  paragraphFallback: boolean;
+  subject: string;
+  body: string;
+  text: string;
+  status: OutreachDraftStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  rejectReason: string | null;
+  sentAt: string | null;
+  unsubscribedAt: string | null;
+  mediaKitClicks: number;
+  createdAt: string;
+}
+
+export interface OutreachCall {
+  id: string;
+  campaignId: string;
+  companyId: string | null;
+  companyName: string;
+  phone: string;
+  contactName: string | null;
+  contactTitle: string | null;
+  jobs: OutreachJob[];
+  talkingPoints: string;
+  outcome: CallOutcome | null;
+  notes: string | null;
+  calledBy: string | null;
+  calledAt: string | null;
+}
+
+export interface OutreachVariantStats {
+  drafts: number;
+  approved: number;
+  sent: number;
+  replied: number;
+  clicked: number;
+  unsubscribed: number;
+  bounced: number;
+  replyRate: number | null;
+}
+
+export interface OutreachResults {
+  A: OutreachVariantStats;
+  B: OutreachVariantStats;
+  replyRateDifference: number | null;
+  moreSendsNeeded: number | null;
+  abTestActive: boolean;
+  abWinner: OutreachVariant | null;
+}

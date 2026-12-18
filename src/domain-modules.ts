@@ -8,6 +8,7 @@ import { EnrichmentModule } from "@domains/enrichment";
 import { ExtractionModule, ExtractionWorkerModule } from "@domains/extraction";
 import { JobsModule, JobsWorkerModule } from "@domains/jobs";
 import { LeadsModule, LeadsWorkerModule } from "@domains/leads";
+import { OutreachModule } from "@domains/outreach";
 import { PipelineModule } from "@domains/pipeline";
 import { ProjectsModule } from "@domains/projects";
 import { ReportingModule } from "@domains/reporting";
@@ -27,6 +28,7 @@ export const DOMAIN_MODULES = [
   DataExchangeModule,
   ConnectorsModule,
   EnrichmentModule,
+  OutreachModule,
 ];
 
 /** Queue processors, schedulers and event handlers that only the worker runs. */

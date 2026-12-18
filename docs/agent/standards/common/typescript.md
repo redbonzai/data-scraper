@@ -8,15 +8,20 @@
 {
   "module": "NodeNext",
   "moduleResolution": "NodeNext",
+  "target": "ES2022",
+  "lib": ["ES2023"],
   "strict": true,
-  "strictNullChecks": true,
   "noImplicitAny": true,
+  "strictNullChecks": true,
   "noUnusedLocals": true,
   "noUnusedParameters": true,
-  "exactOptionalPropertyTypes": true,
-  "target": "ES2022"
+  "noImplicitOverride": true,
+  "noFallthroughCasesInSwitch": true,
+  "forceConsistentCasingInFileNames": true
 }
 ```
+
+`exactOptionalPropertyTypes` is **not** on yet (see the known gaps in [`security.md`](./security.md#known-gaps-fix-before-the-phase-that-depends-on-them)); write code as if it were: omit optional properties instead of setting them to `undefined`.
 
 These settings are **inherited by every `tsconfig.json`** in the monorepo.
 **Never override `module` or `moduleResolution`** in a child tsconfig — doing so breaks the
@@ -152,11 +157,11 @@ import { JobsService } from "../../jobs/jobs.service.js";
 ## Type Safety Rules
 
 - **No `any`** — use `unknown` + narrow with a type guard. Never `as any`.
-- **No `!` non-null assertion** — narrow with `if (!x) throw new NotFoundError(...)`.
+- **No `!` non-null assertion** — narrow with `if (!x) throw new NotFoundError(...)` or pass the narrowed value as a parameter. Reviewers reject new `!`; lint enforcement is a known gap.
 - **No `as` cast** without a Zod schema validation or type guard immediately above it.
 - **Explicit return types** on all public service and controller methods.
 - **`readonly`** on all immutable interface properties.
-- **`exactOptionalPropertyTypes: true`** is active — optional properties must not be assigned `undefined` explicitly; omit them instead.
+- Optional properties are omitted, not assigned `undefined` (ready for `exactOptionalPropertyTypes`).
 
 ## Async
 
@@ -173,28 +178,25 @@ import { JobsService } from "../../jobs/jobs.service.js";
 
 ## Enums vs Unions
 
-- **Enums** for domain status values synced to Prisma: `JobStatus`, `ApplicationStatus`, `JobSourceType`.
+- **Prisma enums** for status values stored in the database (`DraftStatus`, `CampaignStatus`), mirrored in the domain as string unions so domain code never imports Prisma.
 - **String unions** for internal toggles and config flags: `type LogLevel = 'debug' | 'info' | 'warn' | 'error'`.
 
 ## DTOs
 
 ```typescript
-export class CreateJobDto {
-  @IsString()
-  @MinLength(3)
-  @MaxLength(120)
-  title!: string; // definite assignment (!) — set by class-transformer
+export class CreateCampaignBody {
+  @IsString() @MinLength(1) @MaxLength(120)
+  name!: string; // definite assignment (!) is the one allowed use: set by class-transformer
 
-  @IsEnum(EmploymentType)
-  employmentType!: EmploymentType;
+  @IsUrl({ protocols: ["https"], require_protocol: true })
+  mediaKitUrl!: string;
 
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  payMin?: number; // optional: no "!" needed
+  @IsOptional() @IsInt() @Min(1) @Max(200)
+  dailyCap?: number; // optional: arrives as undefined when not sent — drop it before spreading
 }
 ```
 
 - `class-validator` decorators on every property.
 - `class-transformer` for type coercion (`@Type(() => Number)`).
-- `PartialType(CreateJobDto)` for update DTOs — never redefine shared fields.
+- Every string has a maximum length; every number a range; every array a maximum size.
+- Query DTOs convert numbers with `@Type(() => Number)`; booleans read the raw value in `@Transform` (implicit conversion turns `"false"` into `true`).

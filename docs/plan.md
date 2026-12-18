@@ -257,6 +257,8 @@ Rule extractors; LLM extraction with evidence quotes; 50-page evaluation set in 
 - **Personal paragraph test (A/B):** each campaign splits its contacts at random, half and half: variant A gets the template only, variant B the template plus Claude's personal paragraph. The variant is fixed per contact when the draft is created and shown in the approval queue. Campaign results show sent, replies, media-kit clicks, unsubscribes and bounces per variant, with the reply-rate difference and how many more sends are needed before it's meaningful. A super admin can end the test and send every future draft as the winning variant.
 **Acceptance:** no draft can exist for a suppressed, EU/UK personal, already-contacted or replied contact (test-enforced); every rendered email contains the sender, postal address, reason and a working unsubscribe link (test-enforced); the A/B split stays within 45–55% on 1,000 simulated contacts, and each contact keeps its variant across retries (test-enforced).
 
+**Status: built 2026-12-15** (Decision 0013, [demo](./demo/phase5c-demo.md)). The one-click unsubscribe and media-kit links (listed under 5.5) were built here, since every draft needs them. The send window is stored per campaign; the America/Chicago time zone is applied when sending (Task 5.5). The posting list's outreach-status filter moves to Task 5.5, when emails are actually sent.
+
 ### Task 5.5 — Gmail sending, replies and unsubscribes
 **Owner:** backend · **Contexts:** outreach, new `mail` adapter
 - Gmail API through the existing Google Workspace app (audience *Internal* on warehousejobs.com): the mailbox owner connects their mailbox once (scopes: send, plus read-only to detect replies). The refresh token is stored encrypted. No passwords.
@@ -264,7 +266,8 @@ Rule extractors; LLM extraction with evidence quotes; 50-page evaluation set in 
 - Replies are detected (Gmail history polling or push notifications) and mark the contact *replied*, stopping any further email; the reply stays in Brian's or Support's inbox to answer. Bounces mark the address invalid and suppress it.
 - One-click unsubscribe endpoint (public, signed token) adds a suppression immediately.
 - Metrics per campaign: sent, delivered, bounced, replied, unsubscribed, media-kit clicks.
-**Acceptance:** end-to-end against a fake Gmail; one real test send to an owner-controlled address in production before go-live; sending stops when bounces go over 5% or any spam complaint arrives.
+- **Hardening carried in** (known gaps in the security and scalability standards, needed before real email goes out): security headers on the API (Helmet) and a Content-Security-Policy + HSTS for the admin app; draft generation moved to a queue job per campaign; one-query campaign counts; a Claude usage ledger with the `monthly_budget_usd` cap checked before each call.
+**Acceptance:** end-to-end against a fake Gmail; one real test send to an owner-controlled address in production before go-live; sending stops when bounces go over 5% or any spam complaint arrives. The hardening items above are each covered by a test.
 
 ### Task 5.6 — Automatic mode and schedule
 **Owner:** backend + admin UI · **Contexts:** outreach
@@ -282,7 +285,7 @@ Reporting read model; dashboard (including job postings, contacts found and outr
 - An Apollo account on the **Basic** plan, its API key (`APOLLO_API_KEY`, with People API Search and People Enrichment access), and a monthly credit budget.
 - `ANTHROPIC_API_KEY`.
 - The final list of target sources, US locations and job keywords.
-- A recorded decision (Decision 0013, written in this phase) revising owner decision 1 for one-to-one outreach.
+- ~~A recorded decision (Decision 0013) revising owner decision 1 for one-to-one outreach.~~ Written 2026-12-15.
 
 ### Phase 5 quality gate
 - Source survey complete; every supported source returns only postings from the last 7 days, today included, with no disallowed URL fetched.
