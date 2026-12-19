@@ -6,7 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Pager } from "@/components/ui/pager";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { api, ApiError } from "@/lib/api-client";
-import { formatDay } from "@/lib/format";
+import { formatDateTime, formatDay } from "@/lib/format";
+import { useMe } from "@/lib/auth";
 import type { OutreachDraft, OutreachDraftStatus, Paginated } from "@/lib/types";
 
 const control = "h-9 rounded-md border border-slate-300 bg-white px-2 text-sm";
@@ -47,8 +48,10 @@ export function DraftQueue() {
             }}
           >
             <option value="pending">Waiting for approval</option>
-            <option value="approved">Approved</option>
+            <option value="approved">Approved, waiting to send</option>
+            <option value="sending">Sending</option>
             <option value="sent">Sent</option>
+            <option value="failed">Failed</option>
             <option value="rejected">Rejected</option>
             <option value="cancelled">Cancelled</option>
           </select>
@@ -93,8 +96,35 @@ export function DraftQueue() {
   );
 }
 
+function ComplaintButton({ id, email }: { id: string; email: string }) {
+  const qc = useQueryClient();
+  const complain = useMutation({
+    mutationFn: () => api<void>("POST", `/v1/outreach/drafts/${id}/complaint`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["outreach-drafts"] });
+      void qc.invalidateQueries({ queryKey: ["outreach-campaigns"] });
+    },
+  });
+  return (
+    <div className="mt-2 text-sm">
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={complain.isPending}
+        onClick={() => {
+          if (window.confirm(`Record a spam complaint from ${email}? The address goes on the do-not-contact list and the campaign is paused.`)) complain.mutate();
+        }}
+      >
+        Record spam complaint
+      </Button>
+      {complain.isError ? <span role="alert" className="ml-2 text-red-700">{complain.error instanceof ApiError ? complain.error.message : "Couldn't record it."}</span> : null}
+    </div>
+  );
+}
+
 function DraftItem({ d, checked, onCheck, onReview }: { d: OutreachDraft; checked: boolean; onCheck: () => void; onReview: (decision: "approve" | "reject", reason?: string) => void }) {
   const qc = useQueryClient();
+  const superAdmin = useMe().user.superAdmin;
   const [editing, setEditing] = useState(false);
   const [subject, setSubject] = useState(d.subject);
   const [body, setBody] = useState(d.body);
@@ -137,11 +167,20 @@ function DraftItem({ d, checked, onCheck, onReview }: { d: OutreachDraft; checke
         <div className="flex flex-wrap items-center gap-1">
           <Badge tone="brand">Variant {d.variant}</Badge>
           {d.paragraphFallback ? <Badge tone="warn">no personal paragraph</Badge> : null}
+          {d.sentAt ? <Badge tone="good">sent {formatDateTime(d.sentAt)}</Badge> : null}
+          {d.repliedAt ? <Badge tone="good">replied</Badge> : null}
+          {d.bouncedAt ? <Badge tone="bad">bounced</Badge> : null}
+          {d.complainedAt ? <Badge tone="bad">complaint</Badge> : null}
           {d.unsubscribedAt ? <Badge tone="bad">unsubscribed</Badge> : null}
           {d.mediaKitClicks ? <Badge tone="good">media kit opened</Badge> : null}
           {d.rejectReason ? <Badge>{d.rejectReason}</Badge> : null}
         </div>
       </div>
+      {d.lastError && (d.status === "failed" || d.status === "cancelled" || d.status === "approved") ? (
+        <p className="mt-2 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+          <span className="font-medium">{d.status === "approved" ? "Not sent yet:" : "Not sent:"}</span> {d.lastError}
+        </p>
+      ) : null}
       {editing ? (
         <form
           className="mt-2 space-y-2"
@@ -169,6 +208,7 @@ function DraftItem({ d, checked, onCheck, onReview }: { d: OutreachDraft; checke
           <pre className="mt-2 whitespace-pre-wrap font-sans">{d.text}</pre>
         </div>
       )}
+      {d.sentAt && !d.complainedAt && superAdmin ? <ComplaintButton id={d.id} email={d.contactEmail} /> : null}
       {pending && !editing ? (
         <div className="mt-2 flex gap-2">
           <Button size="sm" onClick={() => onReview("approve")}>

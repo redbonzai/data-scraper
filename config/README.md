@@ -69,7 +69,23 @@ outreach:
     - { email: bstaley@warehousejobs.com, name: "Brian Staley, CEO" }
   postal_address: "…"               # required before any campaign can be activated (in every email's footer)
   recontact_days: 30                # don't email the same address again within this many days (7–365)
+  timezone: America/Chicago         # campaign send windows and daily caps
 ```
+
+Sending itself is set in `providers.yaml` (Task 5.5, Decision 0016):
+
+```yaml
+outreach:
+  gmail:
+    enabled: false                  # nothing is sent until true
+    per_mailbox_daily_cap: 400      # Google allows 2,000/day per Workspace user
+    min_seconds_between_sends: 60   # one email a minute per mailbox
+    sync_every_minutes: 5           # replies and bounces
+    bounce_pause_rate: 0.05         # pause a campaign over 5% bounces …
+    bounce_pause_min_sent: 20       # … once it has sent at least 20
+```
+
+Each sender connects their mailbox in Settings → Mailboxes (needs `TOKEN_ENCRYPTION_KEY` and the Gmail redirect URI and scopes on the Google OAuth client; `GMAIL_FAKE=true` locally).
 
 The Claude paragraph for A/B variant B uses `llm_extraction` in `providers.yaml` (`ANTHROPIC_API_KEY`, `EXTRACTION_MODEL`); without them the template is sent alone. `outreach.mailchimp` in `providers.yaml` stays opted-in only (Decision 0007).
 

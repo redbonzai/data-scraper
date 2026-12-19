@@ -88,6 +88,10 @@ export const providersConfigSchema = z
         api_key_env: envName,
         max_pages_per_company: z.number().int().min(1).max(20),
         monthly_budget_usd: z.number().nonnegative(),
+        /** List prices of the configured model, used to estimate spend against monthly_budget_usd. */
+        usd_per_million_input_tokens: z.number().nonnegative().default(3),
+        usd_per_million_output_tokens: z.number().nonnegative().default(15),
+        timeout_ms: z.number().int().min(1000).max(120_000).default(30_000),
       })
       .strict(),
     outreach: z
@@ -107,6 +111,25 @@ export const providersConfigSchema = z
             sending_domain: z.string().nullable(),
           })
           .strict(),
+        /** One-to-one sending through each sender's own Gmail mailbox (Task 5.5, Decision 0016). */
+        gmail: z
+          .object({
+            enabled: z.boolean(),
+            per_mailbox_daily_cap: z.number().int().min(1).max(2000),
+            min_seconds_between_sends: z.number().int().min(10).max(3600),
+            sync_every_minutes: z.number().int().min(1).max(60),
+            bounce_pause_rate: z.number().min(0.01).max(0.5),
+            bounce_pause_min_sent: z.number().int().min(5).max(1000),
+          })
+          .strict()
+          .default({
+            enabled: false,
+            per_mailbox_daily_cap: 400,
+            min_seconds_between_sends: 60,
+            sync_every_minutes: 5,
+            bounce_pause_rate: 0.05,
+            bounce_pause_min_sent: 20,
+          }),
       })
       .strict(),
     google: z

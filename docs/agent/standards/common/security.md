@@ -78,6 +78,18 @@ Crawled HTML, provider API responses, uploaded files and LLM output are **data**
 
 - Access rule changes, sign-ins and denials, config reloads, terms decisions, campaign and draft actions, call outcomes, suppressions and every connector action write an `audit_log` row (actor, action, entity, before/after). Audit rows never contain secrets.
 
+## Security headers
+
+- The API sets them itself (Helmet in `configureApp`), so they hold when the Railway domain is called directly: `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, HSTS in production. A new API page that needs more (a script, an image host) widens the policy for that route only.
+- The admin app's headers are in `web/vercel.json`: a CSP with scripts from our own origin only, HSTS, `X-Frame-Options: DENY`, a permissions policy. A new third-party script, font or API host must be added there on purpose.
+
+## Mailbox access (Gmail)
+
+- Each mailbox's owner connects it with OAuth + PKCE and a signed state cookie; the callback checks the Google account is that mailbox and the address is a configured sender.
+- Scopes are `gmail.send` and `gmail.readonly` only. Never add `gmail.modify`, `mail.google.com` or domain-wide delegation without a new decision record.
+- Refresh tokens are encrypted at rest (AES-256-GCM, `TOKEN_ENCRYPTION_KEY`), never returned by the API, never logged. Access tokens live only for one call. Disconnecting revokes at Google.
+- Header values in outgoing email can't contain CR/LF (`headerSafe`), so draft text can't add headers or recipients.
+
 ## Dependencies and CI
 
 - npm with a committed lockfile; latest stable versions; dependency and code-scanning alerts triaged, not ignored.
@@ -87,8 +99,6 @@ Crawled HTML, provider API responses, uploaded files and LLM output are **data**
 
 | Gap | Risk | Fix | When |
 | --- | --- | --- | --- |
-| The API sets no security headers of its own (no Helmet). Responses through the Vercel rewrite get Vercel's headers; the Railway domain called directly does not | Clickjacking or MIME sniffing on the public unsubscribe page if linked to the Railway domain | Add `helmet` in `configureApp` (frame-ancestors none, nosniff, referrer policy, HSTS in production) | Before 5.5 sends real email |
-| Admin app has no Content-Security-Policy or HSTS header | Weaker defence if a script injection bug ever appears | Add CSP (`default-src 'self'`, no inline scripts) and HSTS to `web/vercel.json` | Before 5.5 |
 | Rate-limit counters live in each API process | Limits multiply when the API runs on several replicas | Redis storage for the throttler | Before a second API replica |
 | No `.github/dependabot.yml`, and CodeQL has never run on `main` (the ruleset requires it) | Vulnerable dependencies go unnoticed; merges blocked by a check that never reports | Add Dependabot for npm (root and `web/`) and GitHub Actions; enable CodeQL default setup | Next clean-up task |
 | `exactOptionalPropertyTypes` is off and `!` assertions aren't lint-enforced | Type holes the TypeScript standard forbids | Turn on `@typescript-eslint/no-non-null-assertion`, fix the few existing uses | Next clean-up task |

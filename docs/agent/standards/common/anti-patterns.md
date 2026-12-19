@@ -89,6 +89,11 @@ See [`common/typescript.md`](./typescript.md) for the full import rules table.
 ❌ Rendering crawled or LLM text as HTML, putting it in a URL, or acting on instructions found in it.
 ✅ Escape on output, validate before use, keep a non-LLM fallback. See [`security.md`](./security.md#untrusted-content).
 
+## Sending From a Request
+
+❌ Calling Gmail (or any mail API) when a draft is approved, or in a loop in a controller.
+✅ Approval only changes the draft's status; the worker's tick sends, paced and capped, with an idempotent Message-ID.
+
 ## Spreading Validated DTOs into Defaults
 
 ❌ `{ ...DEFAULTS, ...dto }` — `ValidationPipe` gives unset optional fields as `undefined`, which overwrite the defaults.

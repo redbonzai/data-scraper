@@ -419,7 +419,7 @@ export interface EnrichmentUsage {
 }
 
 export type OutreachVariant = "A" | "B";
-export type OutreachDraftStatus = "pending" | "approved" | "rejected" | "sent" | "cancelled";
+export type OutreachDraftStatus = "pending" | "approved" | "rejected" | "sending" | "sent" | "failed" | "cancelled";
 export type CallOutcome = "spoke" | "left_message" | "not_interested" | "do_not_call";
 
 export interface OutreachJob {
@@ -452,10 +452,60 @@ export interface OutreachCampaign extends OutreachCampaignInput {
   status: "draft" | "active" | "paused";
   abTestActive: boolean;
   abWinner: OutreachVariant | null;
+  pausedReason: string | null;
+  generation: OutreachGeneration | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
-  counts: { pending: number; approved: number; rejected: number; sent: number; cancelled: number; calls: number; callsDone: number };
+  counts: {
+    pending: number;
+    approved: number;
+    rejected: number;
+    sending: number;
+    sent: number;
+    failed: number;
+    cancelled: number;
+    replied: number;
+    bounced: number;
+    unsubscribed: number;
+    clicked: number;
+    calls: number;
+    callsDone: number;
+  };
+}
+
+export interface OutreachGeneration {
+  status: "queued" | "running" | "done" | "failed";
+  requestedBy: string | null;
+  requestedAt: string;
+  finishedAt: string | null;
+  result: GenerateDraftsResult | null;
+  error: string | null;
+}
+
+export interface OutreachMailbox {
+  id: string;
+  email: string;
+  status: "connected" | "needs_reconnect" | "disconnected";
+  scopes: string[];
+  connectedBy: string | null;
+  connectedAt: string | null;
+  lastSentAt: string | null;
+  lastSyncAt: string | null;
+  lastError: string | null;
+}
+
+export interface OutreachSender {
+  email: string;
+  name: string;
+  projects: string[];
+  mailbox: OutreachMailbox | null;
+}
+
+export interface OutreachMailboxes {
+  sendingEnabled: boolean;
+  fake: boolean;
+  senders: OutreachSender[];
 }
 
 export interface GenerateDraftsResult {
@@ -490,7 +540,11 @@ export interface OutreachDraft {
   reviewedAt: string | null;
   rejectReason: string | null;
   sentAt: string | null;
+  repliedAt: string | null;
+  bouncedAt: string | null;
+  complainedAt: string | null;
   unsubscribedAt: string | null;
+  lastError: string | null;
   mediaKitClicks: number;
   createdAt: string;
 }

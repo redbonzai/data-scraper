@@ -9,7 +9,7 @@ import {
   UpdateCampaignBody,
 } from "../dto/outreach.dto.js";
 import { CampaignsService } from "../services/campaigns.service.js";
-import { DraftsService, type GenerateResult } from "../services/drafts.service.js";
+import { DraftGenerationService } from "../services/draft-generation.service.js";
 
 /** Only the fields the request sent (validated DTOs carry the rest as undefined). */
 const given = <T extends object>(o: T) =>
@@ -23,7 +23,7 @@ const DEFAULTS = { dailyCap: 25, sendDays: [1, 2, 3, 4, 5], sendStartHour: 9, se
 export class CampaignsController {
   constructor(
     private readonly campaigns: CampaignsService,
-    private readonly drafts: DraftsService,
+    private readonly generation: DraftGenerationService,
   ) {}
 
   @Get()
@@ -69,14 +69,17 @@ export class CampaignsController {
     return this.campaigns.setStatus(id, "paused", admin.email);
   }
 
-  /** Drafts email for every eligible hiring contact of a fresh posting, and fills the call list. Nothing is sent. */
+  /**
+   * Queues draft creation for every eligible hiring contact of a fresh posting, and the call list. Nothing is sent.
+   * Runs in the worker; the campaign's `generation` shows progress and the result.
+   */
   @Post(":id/drafts")
-  @HttpCode(200)
+  @HttpCode(202)
   generate(
     @Param("id", ParseUUIDPipe) id: string,
     @CurrentAdmin() admin: CurrentAdminUser,
-  ): Promise<GenerateResult> {
-    return this.drafts.generate(id, admin.email);
+  ): Promise<CampaignView> {
+    return this.generation.request(id, admin.email);
   }
 
   @Get(":id/results")

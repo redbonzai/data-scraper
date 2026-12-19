@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Phase 5d — Sending through Gmail, replies and bounces (2026-12-18)
+
+- **Mailboxes** (Decision 0016): each sender connects their own Gmail mailbox from Settings → Mailboxes (OAuth + PKCE, `gmail.send` and `gmail.readonly` only). Only configured senders can be connected, only by signing in to that mailbox. Refresh tokens are encrypted at rest (AES-256-GCM, `TOKEN_ENCRYPTION_KEY`) and revoked on disconnect. Test email to yourself; *Connect again* when Google refuses the token. `GMAIL_FAKE` for development and tests (refused in production).
+- **Sending**, off until `outreach.gmail.enabled` is true: a worker tick every minute sends at most one approved draft per mailbox, inside the campaign's window (project `outreach.timezone`), under the campaign and mailbox daily caps and at least a minute apart. Eligibility is checked again just before sending. Each email carries our Message-ID (no double sends on retry) and one-click unsubscribe headers (RFC 8058).
+- **Replies and bounces**: every 5 minutes each mailbox's new mail is read. Replies mark the draft *replied* (no more email to that address); out-of-office answers are ignored; bounces mark it *bounced* and suppress the address. A campaign pauses itself over 5% bounces (after 20 sends) or when a super admin records a spam complaint.
+- **Campaign metrics**: sent, replied, opened the media kit, bounced, unsubscribed, failed. Draft statuses *sending* and *failed* with the reason.
+- **Hardening**: security headers on every API response (Helmet: CSP, frame deny, nosniff, no referrer, HSTS in production); CSP, HSTS and a permissions policy for the admin app; draft creation runs as a worker job (`POST …/drafts` returns 202, the campaign shows progress); campaign counts in grouped queries; Claude calls checked against `monthly_budget_usd` before each call and recorded in `llm_usage`, with a 30 s timeout.
+- API: `/v1/outreach/mailboxes` (list, connect, google/callback, `{id}/disconnect`, `{id}/test`), `POST /v1/outreach/drafts/{id}/complaint`; `POST /v1/outreach/campaigns/{id}/drafts` now 202.
+- Database: `outreach_mailboxes`, `llm_usage`; drafts gain `message_id_header`, `send_attempts`, `last_error`, `complained_at`; campaigns gain `paused_reason`, `generation` (migration `20261218232755_phase5_gmail_sending`, additive). Config: `outreach.gmail` and `llm_extraction` prices in providers.yaml; `outreach.timezone` per project.
+
 ### Docs — README, agent rules and standards brought up to date (2026-12-18)
 
 - README rewritten: use cases, how it works, what's built, prerequisites by feature, setup (Docker and local), testing, day-to-day operation (screens, queues, config changes, costs, health, common problems), codebase structure, a step-by-step guide and checklist for onboarding a new project, connector integration, deployment, security summary.

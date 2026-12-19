@@ -49,6 +49,13 @@ interface Group {
 }
 
 const DAY = 86_400_000;
+
+/** Lookups shared while rendering one page of drafts, so each campaign and project is read once. */
+interface ViewCache {
+  campaigns: Map<string, Campaign>;
+  addresses: Map<string, string>;
+}
+const newViewCache = (): ViewCache => ({ campaigns: new Map(), addresses: new Map() });
 const job = (p: JobPostingView): DraftJob => ({
   id: p.id,
   title: p.title,
@@ -102,7 +109,7 @@ export class DraftsService {
         (!!g.email && matcher.domainSuppressed(g.email.split("@")[1] ?? null));
       // Call list: any business phone that is not suppressed (a person dials; nothing is automatic).
       if (g.phone && !phones.has(g.phone) && !domainSuppressed && !matcher.matches("phone", g.phone)) {
-        await this.repo.createCall({
+        const call = await this.repo.createCall({
           campaignId,
           projectSlug: campaign.projectSlug,
           companyId: g.companyId,
@@ -115,7 +122,7 @@ export class DraftsService {
           talkingPoints: talkingPoints(g.companyName, g.postings.map(job), campaign.salesCopy),
         });
         phones.add(g.phone);
-        result.calls++;
+        if (call) result.calls++;
       }
       if (!g.email) continue;
       const verdict = checkEligibility({
@@ -135,6 +142,11 @@ export class DraftsService {
       }
       const draft = await this.createDraft(campaign, g, g.email);
       drafted.add(g.email);
+      // Null: another generation run drafted this contact a moment ago (unique per campaign and address).
+      if (!draft) {
+        skip("Already in this campaign");
+        continue;
+      }
       result.created++;
       if (draft.paragraphFallback) result.paragraphFallbacks++;
     }
@@ -151,14 +163,14 @@ export class DraftsService {
   async list(f: DraftFilter, page?: number, pageSize?: number): Promise<PaginatedResult<DraftView>> {
     const pg = toPagination(page, pageSize);
     const { rows, total } = await this.repo.listDrafts(f, pg.skip, pg.take);
-    const campaigns = new Map<string, Campaign>();
+    const cache = newViewCache();
     const views = [];
-    for (const d of rows) views.push(await this.view(d, campaigns));
+    for (const d of rows) views.push(await this.view(d, cache));
     return paginate(views, total, pg);
   }
 
   async get(id: string): Promise<DraftView> {
-    return this.view(await this.find(id), new Map());
+    return this.view(await this.find(id), newViewCache());
   }
 
   /** Edits the subject or body of a pending draft (the footer is never part of the body, so it can't be removed). */
@@ -242,13 +254,17 @@ export class DraftsService {
     return d;
   }
 
-  private async view(d: Draft, cache: Map<string, Campaign>): Promise<DraftView> {
-    let c = cache.get(d.campaignId);
+  private async view(d: Draft, cache: ViewCache): Promise<DraftView> {
+    let c = cache.campaigns.get(d.campaignId);
     if (!c) {
       c = await this.campaigns.find(d.campaignId);
-      cache.set(c.id, c);
+      cache.campaigns.set(c.id, c);
     }
-    const { postal_address } = (await this.projects.getConfig(c.projectSlug)).outreach;
+    let postal_address = cache.addresses.get(c.projectSlug);
+    if (postal_address === undefined) {
+      postal_address = (await this.projects.getConfig(c.projectSlug)).outreach.postal_address;
+      cache.addresses.set(c.projectSlug, postal_address);
+    }
     const unsubscribeUrl = this.links.unsubscribeUrl(d.id);
     const text = fullText(
       d.body,
@@ -270,7 +286,7 @@ export class DraftsService {
     };
   }
 
-  private async createDraft(campaign: Campaign, g: Group, email: string): Promise<Draft> {
+  private async createDraft(campaign: Campaign, g: Group, email: string): Promise<Draft | null> {
     const id = crypto.randomUUID();
     const variant = campaign.abWinner ?? (campaign.abTestActive ? variantFor(campaign.id, email) : "B");
     const jobs = g.postings.map(job);
@@ -322,7 +338,7 @@ export class DraftsService {
         excerpts,
         salesCopy: campaign.salesCopy,
       });
-      const res = await this.llm.complete({ system, prompt, maxTokens: 200 });
+      const res = await this.llm.complete({ system, prompt, maxTokens: 200, purpose: "outreach_paragraph" });
       const sources = [
         campaign.salesCopy,
         ...excerpts,

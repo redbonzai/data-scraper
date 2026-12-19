@@ -3251,18 +3251,19 @@ paths:
       x-implemented: true
       x-phase: 5
       x-context: outreach
-      summary: Draft email for every eligible hiring contact, and fill the call list
-      description: One draft per contact per company, covering all of that company's fresh postings. Contacts on the do-not-contact
-        list, in generic-inbox-only regions, already in the campaign, emailed within the recontact window or who ever replied
-        get no draft. Variant B drafts get a short paragraph written by Claude; when it is unavailable or refused the template
-        is used alone. Nothing is sent.
+      summary: Queue drafts for every eligible hiring contact, and the call list
+      description: Runs in the worker; the response is the campaign with `generation.status` queued, and the campaign shows
+        progress and the result. One draft per contact per company, covering all of that company's fresh postings. Contacts
+        on the do-not-contact list, in generic-inbox-only regions, already in the campaign, emailed within the recontact
+        window or who ever replied get no draft. Variant B drafts get a short paragraph written by Claude; when it is
+        unavailable, over budget or refused the template is used alone. Nothing is sent. 409 while a generation is running.
       responses:
-        '200':
-          description: OK
+        '202':
+          description: Queued
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenerateDraftsResult'
+                $ref: '#/components/schemas/OutreachCampaign'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3684,6 +3685,177 @@ paths:
             text/html:
               schema:
                 type: string
+  /v1/outreach/mailboxes:
+    get:
+      tags:
+      - Outreach
+      operationId: listOutreachMailboxes
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Every configured sender with its mailbox connection, and whether sending is on
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - sendingEnabled
+                - fake
+                - senders
+                properties:
+                  sendingEnabled:
+                    type: boolean
+                    description: providers.yaml outreach.gmail.enabled; nothing is sent while false.
+                  fake:
+                    type: boolean
+                    description: GMAIL_FAKE is on (development); nothing is really sent.
+                  senders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OutreachSender'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/outreach/mailboxes/connect:
+    get:
+      tags:
+      - Outreach
+      operationId: connectOutreachMailbox
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Start connecting a sender's mailbox (redirects to Google)
+      description: Only an address in a project's outreach.senders can be connected, and only by signing in to that mailbox.
+        Sets a short-lived signed state cookie and redirects to Google for the gmail.send and gmail.readonly permissions.
+      parameters:
+      - name: email
+        in: query
+        required: true
+        schema:
+          type: string
+          format: email
+      responses:
+        '302':
+          description: Redirect to Google
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/outreach/mailboxes/google/callback:
+    get:
+      tags:
+      - Outreach
+      operationId: outreachMailboxCallback
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Google returns here after the mailbox owner signs in
+      description: Verifies the state cookie and PKCE, that the Google account is the expected mailbox, and that sending was
+        granted; stores the refresh token encrypted. Redirects to the app's Settings → Mailboxes with `connected=<email>`
+        or `error=expired|denied|failed|wrong_account|missing_permission`.
+      parameters:
+      - name: code
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: error
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '302':
+          description: Redirect to the app with the outcome
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/outreach/mailboxes/{id}/disconnect:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: disconnectOutreachMailbox
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Disconnect a mailbox (revokes Lead Engine's access at Google and deletes the stored token)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachMailbox'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/outreach/mailboxes/{id}/test:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: testOutreachMailbox
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Send a test email from the mailbox to the signed-in admin's own address (3 per minute)
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - to
+                properties:
+                  to:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/outreach/drafts/{id}/complaint:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: recordOutreachComplaint
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      x-requires: super_admin
+      summary: Record a spam complaint from the recipient of a sent email (super admin)
+      description: Gmail gives no per-message complaint signal, so a complaint (a reply, a call, a report) is recorded here.
+        The address goes on the do-not-contact list and the campaign is paused.
+      responses:
+        '204':
+          description: Recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
   securitySchemes:
     sessionCookie:
@@ -6408,6 +6580,8 @@ components:
       - rejected
       - sent
       - cancelled
+      - sending
+      - failed
     OutreachJob:
       type: object
       properties:
@@ -6579,6 +6753,12 @@ components:
             - A
             - B
             - null
+          pausedReason:
+            type: string
+            nullable: true
+            description: Why the campaign was paused automatically (bounce rate, spam complaint).
+          generation:
+            $ref: '#/components/schemas/OutreachGeneration'
           createdBy:
             type: string
             nullable: true
@@ -6597,9 +6777,21 @@ components:
                 type: integer
               rejected:
                 type: integer
+              sending:
+                type: integer
               sent:
                 type: integer
+              failed:
+                type: integer
               cancelled:
+                type: integer
+              replied:
+                type: integer
+              bounced:
+                type: integer
+              unsubscribed:
+                type: integer
+              clicked:
                 type: integer
               calls:
                 type: integer
@@ -6735,6 +6927,16 @@ components:
           type: string
           format: date-time
           nullable: true
+        complainedAt:
+          type: string
+          format: date-time
+          nullable: true
+        sendAttempts:
+          type: integer
+        lastError:
+          type: string
+          nullable: true
+          description: Why the last send attempt didn't go through (shown on failed and cancelled drafts).
         mediaKitClicks:
           type: integer
         firstClickAt:
@@ -6871,3 +7073,106 @@ components:
           - A
           - B
           - null
+    OutreachGeneration:
+      type: object
+      nullable: true
+      description: The last draft-generation job.
+      required:
+      - status
+      - requestedAt
+      properties:
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - done
+          - failed
+        requestedBy:
+          type: string
+          nullable: true
+        requestedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        result:
+          allOf:
+          - $ref: '#/components/schemas/GenerateDraftsResult'
+          type: object
+          nullable: true
+        error:
+          type: string
+          nullable: true
+    OutreachMailbox:
+      type: object
+      required:
+      - id
+      - email
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        status:
+          type: string
+          enum:
+          - connected
+          - needs_reconnect
+          - disconnected
+        scopes:
+          type: array
+          items:
+            type: string
+        historyId:
+          type: string
+          nullable: true
+        connectedBy:
+          type: string
+          nullable: true
+        connectedAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastSentAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastSyncAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OutreachSender:
+      type: object
+      required:
+      - email
+      - name
+      - projects
+      - mailbox
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        projects:
+          type: array
+          items:
+            type: string
+        mailbox:
+          allOf:
+          - $ref: '#/components/schemas/OutreachMailbox'
+          type: object
+          nullable: true

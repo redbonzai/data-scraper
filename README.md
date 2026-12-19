@@ -52,7 +52,8 @@ Every step that talks to the outside world runs in the **worker**, from a queue,
 | 4 | Extraction of contact details with evidence, companies and contacts, do-not-contact list, EU/UK region policy, Backfill | Done |
 | 5.1–5.3 | Directed searches (target sources), job postings from the last 7 days, hiring contact per posting (Apollo) | Done |
 | 5.4 | Outreach campaigns, approval queue, call list, A/B test, unsubscribe and media-kit links | Done |
-| 5.5–5.7 | Sending through Gmail, replies, automatic mode, reporting and exports | Next |
+| 5.5 | Sending through each sender's Gmail, replies, bounces, auto-pause; security headers and spend caps | Done (go-live checklist in plan.md) |
+| 5.6–5.7 | Automatic mode, reporting and exports | Next |
 | 6–10 | Sales pipelines (kanban), imports, connectors to project websites, more enrichment | Planned |
 
 The full plan, with acceptance criteria for every task, is in [`docs/plan.md`](./docs/plan.md).
@@ -85,7 +86,7 @@ Every key goes in `.env` locally and in Railway variables in production. YAML fi
 | Job feeds | Jooble API key | `JOOBLE_API_KEY` |
 | Hiring contacts | Apollo **Basic** plan API key (or `ENRICHMENT_FAKE=true` locally) | `APOLLO_API_KEY` |
 | Personal paragraph in outreach | Anthropic API key and a model name | `ANTHROPIC_API_KEY`, `EXTRACTION_MODEL` |
-| Sending email (Task 5.5) | Google Workspace mailboxes for the senders; SPF, DKIM and DMARC on the sending domain | set up when 5.5 ships |
+| Sending email | Google Workspace user mailboxes for the senders; the Gmail redirect URI and the `gmail.send` + `gmail.readonly` scopes on the Google OAuth client; SPF, DKIM and DMARC on the sending domain (or `GMAIL_FAKE=true` locally) | `TOKEN_ENCRYPTION_KEY`; `outreach.gmail.enabled` in providers.yaml |
 | Production | Railway (API, worker, Postgres, Redis), Vercel (admin app), GitHub Actions secrets ([list](./docs/ci-cd.md)) | see [Deploy](#deploy) |
 
 `.env.example` lists and explains every variable.
@@ -124,7 +125,7 @@ npm run web:install && npm run web:dev    # admin app on :5173 (proxies /api to 
 
 ### Free, offline mode for development
 
-Set `SEARCH_FAKE=true` and `ENRICHMENT_FAKE=true` in `.env`. Searches and Apollo then answer with made-up data and spend nothing. Both are refused in production. Leave `ANTHROPIC_API_KEY` empty and outreach drafts use your template alone.
+Set `SEARCH_FAKE=true`, `ENRICHMENT_FAKE=true` and `GMAIL_FAKE=true` in `.env`. Searches, Apollo and Gmail then answer with made-up data, spend nothing and send nothing. All three are refused in production. Leave `ANTHROPIC_API_KEY` empty and outreach drafts use your template alone.
 
 ---
 
@@ -160,8 +161,8 @@ What each layer covers, and the rules for writing tests, are in [`docs/agent/sta
 | **Companies** | Browse companies with their contact points, locations and hiring signals; every value shows its evidence |
 | **Directed searches** | Turn target sources on or off, run them, and (super admins) record a terms decision for a restricted site |
 | **Job postings** | Fresh postings with their hiring contact; *Find hiring contacts* looks up any that are missing |
-| **Outreach** | Campaigns, the approval queue (approve, edit, reject, bulk approve), the call list, and A/B results |
-| **Settings** | Access rules, projects (with **Reload**), providers (which are on, which keys are set, Apollo credits), do-not-contact list, audit log |
+| **Outreach** | Campaigns (with sent, replied, bounced and unsubscribed counts), the approval queue (approve, edit, reject, bulk approve; sent emails with replies and bounces), the call list, and A/B results |
+| **Settings** | Access rules, projects (with **Reload**), providers (which are on, which keys are set, Apollo credits), do-not-contact list, **Mailboxes** (connect, test, disconnect each sender), audit log |
 
 Step-by-step walkthroughs for every feature are in [`docs/demo/`](./docs/demo/).
 
@@ -176,6 +177,9 @@ The worker runs these queues (in Redis, prefixed by `QUEUE_PREFIX`). Each job re
 | `directed-searches` | One target source per job, at most `max_pages_per_directed_run` pages |
 | `hiring-contacts` | One posting's hiring-contact lookup (Apollo calls are cached and capped per month) |
 | `extraction-backfill` | Re-reads stored pages |
+| `outreach-drafts` | Creates a campaign's drafts and call list (one job per request) |
+| `outreach-send` | A tick every minute picks what may be sent now; one job per draft sends it through Gmail |
+| `outreach-sync` | A tick every few minutes; one job per mailbox reads replies and bounces |
 | `domain-events` | Hands work from one context to the next (filled from the outbox table) |
 
 Schedules (cron in a search profile or target source) only run when `discovery.schedules_enabled` is `true` in `config/providers.yaml`, because they spend credits unattended.
@@ -195,7 +199,8 @@ An invalid `providers.yaml` stops the app from starting. That is deliberate: Lea
 | Serper searches | `discovery.max_queries_per_run`; the profile shows searches and credits before you run it | Searches → each run's cost |
 | Apollo credits | `enrichment.providers.apollo.credits_per_month` (2,000) and 2 reveals per posting | Settings → Providers → Apollo credits |
 | Jooble | Requests per day and per run (`job_feeds.jooble`) | Directed searches |
-| Claude | One short paragraph per variant B draft (about 200 output tokens). `llm_extraction.monthly_budget_usd` is set but **not enforced yet**; set a spend limit in the Anthropic console | Anthropic console |
+| Claude | `llm_extraction.monthly_budget_usd`, checked before every call (estimated from the model prices in providers.yaml; every call is recorded in `llm_usage`). Over budget, drafts use the template alone | `llm_usage` table; Anthropic console |
+| Email | `outreach.gmail`: per-mailbox daily cap (400) and one email a minute per mailbox; each campaign's own daily cap | Outreach → Campaigns |
 
 ### Health and monitoring
 
@@ -214,6 +219,9 @@ An invalid `providers.yaml` stops the app from starting. That is deliberate: Lea
 | Admin app shows "Cannot GET /api/…" | API not on :3000 | Start the API; the Vite proxy expects port 3000 |
 | Crawls refused in production | `crawler.user_agent` still points at the placeholder | Set it to your public bot page |
 | Campaign won't activate | `outreach.postal_address` empty | Add the postal address to the project file and reload |
+| Approved emails aren't going out | Sending off, mailbox not connected, outside the send window, or a daily cap reached | Settings → Mailboxes says which; check `outreach.gmail.enabled` and the campaign's days and hours (project time zone) |
+| Mailbox shows *Connect again* | Google no longer accepts the permission (password change, revoked, or `TOKEN_ENCRYPTION_KEY` changed) | The mailbox owner connects it again |
+| Campaign paused by itself | Bounces over 5%, or a spam complaint was recorded | Read the reason on the campaign; fix the list before activating again |
 | Integration tests fail to connect | Postgres or Redis not running | `docker compose up -d postgres redis` |
 
 ---
@@ -419,7 +427,8 @@ One-time setup, every secret and the branch rules are in [`docs/ci-cd.md`](./doc
 - **Input:** every request body and query is validated; every config file is validated; errors never show internals.
 - **Collection:** robots.txt always, one request at a time per site, a named bot, no logins, no CAPTCHAs, no LinkedIn pages; restricted sites are never read until cleared.
 - **People's data:** EU/UK personal data kept out; a do-not-contact list checked before drafting, approving and sending; one-click unsubscribe; every value keeps its source.
-- **Outreach:** one-to-one, approved by a person, with sender, postal address, reason and unsubscribe in every email (Decision 0013). Opted-in lists only in Mailchimp (Decision 0007).
+- **Outreach:** one-to-one, approved by a person, with sender, postal address, reason and one-click unsubscribe in every email (Decision 0013); sent from each sender's own mailbox with only send and read-only access, tokens encrypted (Decision 0016). Opted-in lists only in Mailchimp (Decision 0007).
+- **Headers:** the API and the admin app send a Content-Security-Policy, frame denial, `nosniff`, a strict referrer policy and HSTS.
 
 The full rules are in [`CLAUDE.md`](./CLAUDE.md) and [`docs/agent/standards/common/security.md`](./docs/agent/standards/common/security.md). Report a security problem privately to the owner, not in a public issue.
 

@@ -2,6 +2,20 @@ export type OutreachMode = "approval" | "automatic";
 export type CampaignStatus = "draft" | "active" | "paused";
 export type Variant = "A" | "B";
 
+export interface Generation {
+  status: "queued" | "running" | "done" | "failed";
+  requestedBy: string | null;
+  requestedAt: string;
+  finishedAt: string | null;
+  result: {
+    created: number;
+    calls: number;
+    skipped: Record<string, number>;
+    paragraphFallbacks: number;
+  } | null;
+  error: string | null;
+}
+
 export interface Campaign {
   id: string;
   projectSlug: string;
@@ -20,6 +34,10 @@ export interface Campaign {
   status: CampaignStatus;
   abTestActive: boolean;
   abWinner: Variant | null;
+  /** Why the campaign was paused automatically (bounce rate, spam complaint), or null. */
+  pausedReason: string | null;
+  /** The last draft-generation job. */
+  generation: Generation | null;
   createdBy: string | null;
   createdAt: Date;
   updatedAt: Date;

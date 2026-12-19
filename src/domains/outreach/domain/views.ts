@@ -1,7 +1,7 @@
 import type { Campaign, Variant } from "./campaign.js";
 import type { DraftJob } from "./render.js";
 
-export type DraftStatus = "pending" | "approved" | "rejected" | "sent" | "cancelled";
+export type DraftStatus = "pending" | "approved" | "rejected" | "sent" | "cancelled" | "sending" | "failed";
 export type CallOutcome = "spoke" | "left_message" | "not_interested" | "do_not_call";
 
 export interface Draft {
@@ -31,6 +31,12 @@ export interface Draft {
   repliedAt: Date | null;
   bouncedAt: Date | null;
   unsubscribedAt: Date | null;
+  complainedAt: Date | null;
+  messageIdHeader: string | null;
+  sendAttempts: number;
+  lastError: string | null;
+  gmailMessageId: string | null;
+  gmailThreadId: string | null;
   mediaKitClicks: number;
   firstClickAt: Date | null;
   createdAt: Date;
@@ -49,6 +55,12 @@ export type NewDraft = Omit<
   | "repliedAt"
   | "bouncedAt"
   | "unsubscribedAt"
+  | "complainedAt"
+  | "messageIdHeader"
+  | "sendAttempts"
+  | "lastError"
+  | "gmailMessageId"
+  | "gmailThreadId"
   | "mediaKitClicks"
   | "firstClickAt"
 >;
@@ -98,16 +110,42 @@ export type NewCall = Pick<
   | "talkingPoints"
 >;
 
+export interface CampaignCounts {
+  pending: number;
+  approved: number;
+  rejected: number;
+  sending: number;
+  sent: number;
+  failed: number;
+  cancelled: number;
+  replied: number;
+  bounced: number;
+  unsubscribed: number;
+  clicked: number;
+  calls: number;
+  callsDone: number;
+}
+
 export interface CampaignView extends Campaign {
-  counts: {
-    pending: number;
-    approved: number;
-    rejected: number;
-    sent: number;
-    cancelled: number;
-    calls: number;
-    callsDone: number;
-  };
+  counts: CampaignCounts;
+}
+
+export type MailboxStatus = "connected" | "needs_reconnect" | "disconnected";
+
+/** A sender's mailbox as the app shows it. The refresh token never leaves the repository decrypted. */
+export interface Mailbox {
+  id: string;
+  email: string;
+  status: MailboxStatus;
+  scopes: string[];
+  historyId: string | null;
+  connectedBy: string | null;
+  connectedAt: Date | null;
+  lastSentAt: Date | null;
+  lastSyncAt: Date | null;
+  lastError: string | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface DraftFilter {

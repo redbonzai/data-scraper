@@ -250,6 +250,22 @@
         "monthly_budget_usd": {
           "type": "number",
           "minimum": 0
+        },
+        "usd_per_million_input_tokens": {
+          "default": 3,
+          "type": "number",
+          "minimum": 0
+        },
+        "usd_per_million_output_tokens": {
+          "default": 15,
+          "type": "number",
+          "minimum": 0
+        },
+        "timeout_ms": {
+          "default": 30000,
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000
         }
       },
       "required": [
@@ -315,6 +331,56 @@
             "provider",
             "enabled",
             "sending_domain"
+          ],
+          "additionalProperties": false
+        },
+        "gmail": {
+          "default": {
+            "enabled": false,
+            "per_mailbox_daily_cap": 400,
+            "min_seconds_between_sends": 60,
+            "sync_every_minutes": 5,
+            "bounce_pause_rate": 0.05,
+            "bounce_pause_min_sent": 20
+          },
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "per_mailbox_daily_cap": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            },
+            "min_seconds_between_sends": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 3600
+            },
+            "sync_every_minutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            },
+            "bounce_pause_rate": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 0.5
+            },
+            "bounce_pause_min_sent": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "enabled",
+            "per_mailbox_daily_cap",
+            "min_seconds_between_sends",
+            "sync_every_minutes",
+            "bounce_pause_rate",
+            "bounce_pause_min_sent"
           ],
           "additionalProperties": false
         }

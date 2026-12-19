@@ -103,3 +103,7 @@ export class RecordCallBody {
   @IsOptional() @IsIn([...OUTCOMES]) outcome?: (typeof OUTCOMES)[number] | null;
   @IsOptional() @IsString() @MaxLength(2000) notes?: string | null;
 }
+
+export class ConnectMailboxQuery {
+  @IsEmail() @MaxLength(254) email!: string;
+}

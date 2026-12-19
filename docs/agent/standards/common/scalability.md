@@ -44,6 +44,12 @@ Lead Engine runs as one API service and one worker service today. Every change m
 - Results that are expensive and stable are cached in the database with a lifetime (Apollo lookups: 30 days searches, 180 days reveals).
 - Every adapter has a fake; CI and local development never depend on the real service.
 
+## Sending email
+
+- Pacing lives in the worker tick, not in queue concurrency: at most one email per mailbox per tick, inside the campaign's window, under the campaign and mailbox daily caps, `min_seconds_between_sends` apart. Raising throughput means changing those settings, not adding workers.
+- A send job claims its draft with a conditional update (`approved → sending`); a retry looks for our Message-ID in the mailbox before sending again. Failed attempts go back to `approved` and the next tick retries them, paced.
+- Reading replies is incremental (Gmail history id per mailbox) and idempotent, so a run that fails halfway is simply read again.
+
 ## Crawling
 
 - Per-host politeness (concurrency 1, minimum delay, robots.txt crawl-delay) is enforced in `core/fetch`. One crawl job per site, so a site is never crawled by two workers at once.
@@ -65,7 +71,4 @@ Lead Engine runs as one API service and one worker service today. Every change m
 
 | Gap | Effect at scale | Fix | When |
 | --- | --- | --- | --- |
-| Outreach draft generation runs inside the HTTP request and walks every fresh posting | Slow request with thousands of fresh postings; HTTP timeout | Queue it as a job per campaign (needed by automatic mode anyway); the request returns a job id | Task 5.5 |
-| Campaign list counts drafts with one query per campaign; the draft list reads project config per draft | Extra queries with many campaigns | One `groupBy` for all campaigns; cache config per request | Task 5.5 |
-| `llm_extraction.monthly_budget_usd` is not checked before Claude calls (outreach paragraphs) | Unbounded Claude spend if drafts are generated in bulk | Usage ledger in `core/llm` and a cap check in `LlmClient.complete`; until then, a spend limit in the Anthropic console | Task 5.5 |
 | Throttler counters in process memory | Limits multiply with API replicas | Redis-backed throttler storage | Before a second API replica |

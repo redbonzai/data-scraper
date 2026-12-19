@@ -254,6 +254,58 @@
       ],
       "additionalProperties": false
     },
+    "outreach": {
+      "default": {
+        "senders": [],
+        "postal_address": "",
+        "recontact_days": 30,
+        "timezone": "America/Chicago"
+      },
+      "type": "object",
+      "properties": {
+        "senders": {
+          "default": [],
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "email",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "postal_address": {
+          "default": "",
+          "type": "string",
+          "maxLength": 300
+        },
+        "recontact_days": {
+          "default": 30,
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 365
+        },
+        "timezone": {
+          "default": "America/Chicago",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "target_sources": {
       "default": [],
       "type": "array",
