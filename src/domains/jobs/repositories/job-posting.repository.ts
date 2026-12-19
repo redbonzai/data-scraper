@@ -1,6 +1,5 @@
-import type { FreshWindow } from "@domains/discovery";
 import type { CompanyJobRead } from "../domain/company-jobs.js";
-import type { JobOrigin, JobPosting, JobPostingFilter } from "../domain/job-posting.js";
+import type { JobOrigin, JobPosting, JobPostingFilter, JobWindow } from "../domain/job-posting.js";
 
 export type JobPostingDraft = Omit<JobPosting, "id" | "firstSeenAt" | "lastSeenAt" | "closedAt"> & {
   canonicalUrl: string;
@@ -23,7 +22,7 @@ export abstract class JobPostingRepository {
   abstract findById(id: string): Promise<JobPosting | null>;
   abstract list(
     filter: JobPostingFilter,
-    window: FreshWindow,
+    window: JobWindow,
     skip: number,
     take: number,
   ): Promise<{ rows: JobPosting[]; total: number }>;

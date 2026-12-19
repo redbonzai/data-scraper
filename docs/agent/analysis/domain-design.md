@@ -7,7 +7,8 @@ Lead Engine follows the same domain-driven layout as orange-collar-jobs, opencla
 ```
 Core flow (each arrow = a domain event through the outbox)
 
-  discovery ──JobPostingFound──▶ jobs ──(queue: hiring-contacts)──▶ enrichment (Apollo)
+  discovery ──JobPostingFound / JobListingFound──▶ jobs ──(queue: hiring-contacts)──▶ enrichment (Apollo)
+                                                    jobs ──(employer found)──▶ crawling (register the employer's site)
                                    │
                                    └──(read: fresh postings + hiring contacts)──▶ outreach ──▶ Gmail (Task 5.5)
   discovery ──SearchHitAccepted──▶ crawling ──PageFetched──▶ extraction ──FindingsExtracted──▶ leads
@@ -28,8 +29,8 @@ Shared:      src/core (config, database + outbox, queue, storage, fetch, llm, au
 | --------------- | ------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----- |
 | `admin-access`  | Generic            | AccessRule; AdminUser                                                       | `AccessRuleChanged`                                              | 2     |
 | `projects`      | Supporting         | Project (config version, connector binding, regions)                        | `ProjectConfigChanged`                                           | 2     |
-| `discovery`     | Core               | SearchProfile; SearchRun (+ SearchHit[]); TargetSource; DirectedRun         | `SearchHitAccepted`, `JobPostingFound`                           | 3, 5  |
-| `jobs`          | Core               | JobPosting (origin: directed, company site, job board, Apollo); CompanyJobRead | none (consumes `JobPostingFound`, `SiteCrawled`)               | 5     |
+| `discovery`     | Core               | SearchProfile; SearchRun (+ SearchHit[]); TargetSource; DirectedRun         | `SearchHitAccepted`, `JobListingFound`, `JobPostingFound`        | 3, 5  |
+| `jobs`          | Core               | JobPosting (origin: directed, company site, job board, Apollo); CompanyJobRead | none (consumes `JobPostingFound`, `JobListingFound`, `SiteCrawled`) | 5     |
 | `crawling`      | Core               | Site (+ Page[], robots decision)                                            | `PageFetched`, `SiteCrawled`, `SiteBlocked`                      | 3     |
 | `extraction`    | Core               | Extraction (+ Finding[] with evidence quote, confidence)                    | `FindingsExtracted`                                              | 4     |
 | `leads`         | Core               | Company (+ Location[], ContactPoint[], HiringSignal[]); Contact (+ ContactPoint[]) | `CompanyDiscovered`, `CompanyUpdated`, `CompaniesMerged`  | 4     |

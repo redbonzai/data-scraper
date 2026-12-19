@@ -640,7 +640,7 @@ export interface OutreachAutomaticReadiness {
 export interface JobSourceLine {
   name: string;
   kind: Exclude<JobOrigin, "directed">;
-  status: "read" | "partial" | "failed" | "unsupported" | "nothing";
+  status: "read" | "partial" | "failed" | "nothing";
   found: number;
   kept: number;
   note: string | null;

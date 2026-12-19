@@ -3,8 +3,14 @@ import { mock, type MockProxy } from "jest-mock-extended";
 import type { AuditService } from "@core/audit";
 import type { FetchOutcome, PoliteFetchService } from "@core/fetch";
 import type { StorageService } from "@core/storage";
-import type { PageRecord, Site, SitesService } from "@domains/crawling";
-import { JobSourceError, type JobSourceRegistry, type RawPosting } from "@domains/discovery";
+import { PageReader, type PageRecord, type Site, type SitesService } from "@domains/crawling";
+import type { PageRenderer } from "../../../../src/domains/crawling/adapters/page-renderer";
+import {
+  JobSourceError,
+  type JobSourceDetector,
+  type JobSourceRegistry,
+  type RawPosting,
+} from "@domains/discovery";
 import type { EnrichmentService } from "@domains/enrichment";
 import { companyPosting, jobPageLinks, linksIn, readStatus } from "@domains/jobs/domain/company-jobs";
 import type { CompanyJobRead } from "@domains/jobs/domain/company-jobs";
@@ -128,7 +134,7 @@ describe("company jobs rules", () => {
   });
 
   it("calls a read done when it kept jobs, failed when every source failed, otherwise no jobs", () => {
-    const line = (status: "read" | "failed" | "unsupported") => ({
+    const line = (status: "read" | "failed" | "nothing") => ({
       name: "x",
       kind: "job_board" as const,
       status,
@@ -138,7 +144,7 @@ describe("company jobs rules", () => {
     });
     expect(readStatus([line("read")], 2)).toBe("done");
     expect(readStatus([line("failed"), line("failed")], 0)).toBe("failed");
-    expect(readStatus([line("failed"), line("unsupported")], 0)).toBe("no_jobs");
+    expect(readStatus([line("failed"), line("nothing")], 0)).toBe("no_jobs");
     expect(readStatus([], 0)).toBe("no_jobs");
   });
 });
@@ -150,6 +156,7 @@ describe("CompanyJobsService", () => {
   let sites: MockProxy<SitesService>;
   let leads: MockProxy<LeadsService>;
   let registry: MockProxy<JobSourceRegistry>;
+  let detector: MockProxy<JobSourceDetector>;
   let enrichment: MockProxy<EnrichmentService>;
   let fetcher: MockProxy<PoliteFetchService>;
   let storage: MockProxy<StorageService>;
@@ -161,6 +168,8 @@ describe("CompanyJobsService", () => {
     ({ id: "site-1", domain: "acme.com", status: "done", projects: ["warehousejobs"], ...o }) as Site;
   const page = (url: string, pageType: PageRecord["pageType"]): PageRecord =>
     ({ id: url, siteId: "site-1", url, pageType, storageKey: null }) as PageRecord;
+  /** No headless browser in unit tests, unless a test passes one. */
+  let renderer: PageRenderer = { available: false, render: () => Promise.resolve(null) };
   const service = (patch?: Parameters<typeof makeProvidersConfig>[0]) =>
     new CompanyJobsService(
       postings,
@@ -169,8 +178,9 @@ describe("CompanyJobsService", () => {
       sites,
       leads,
       registry,
+      detector,
       enrichment,
-      fetcher,
+      new PageReader(fetcher, makeProvidersConfig(patch), renderer),
       storage,
       makeProvidersConfig(patch),
       audit,
@@ -204,6 +214,8 @@ describe("CompanyJobsService", () => {
     sites = mock();
     leads = mock();
     registry = mock();
+    detector = mock();
+    detector.detect.mockResolvedValue(null);
     enrichment = mock();
     fetcher = mock();
     storage = mock();
@@ -229,6 +241,10 @@ describe("CompanyJobsService", () => {
     leads.companyIdsByDomain.mockResolvedValue(new Map([["acme.com", "c1"]]));
     leads.getCompany.mockResolvedValue({ name: "Acme" } as never);
     reads.find.mockResolvedValue(null);
+    leads.listCompanies.mockResolvedValue({
+      data: [],
+      meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
+    });
     Object.defineProperty(storage, "enabled", { get: () => false, configurable: true });
     sites.pageSources.mockResolvedValue({
       site: site(),
@@ -251,6 +267,9 @@ describe("CompanyJobsService", () => {
         a("/careers/benefits/x"),
       "https://acme.com/careers/jobs/2-forklift": ld({ "@type": "JobPosting", title: "Forklift Operator" }),
       "https://acme.com/careers/jobs/3-sales": ld({ "@type": "JobPosting", title: "Sales Manager" }),
+      // An applicant-tracking site with no feed and no job data: its page still names a job (Decision 0018).
+      "https://acme.icims.com/jobs":
+        "<h1>Warehouse Order Selector</h1><p>Austin, TX</p><a href='/apply'>Apply now</a>",
     });
     board({
       kind: "posting",
@@ -268,6 +287,7 @@ describe("CompanyJobsService", () => {
       { title: "Warehouse Picker", origin: "company_site", adapter: "company_site" },
       { title: "Forklift Operator", origin: "company_site", adapter: "company_site" },
       { title: "Warehouse Lead", origin: "job_board", adapter: "greenhouse:acme" },
+      { title: "Warehouse Order Selector", origin: "job_board", adapter: "site:acme.icims.com" },
     ]);
     // robots.txt and pacing are the fetcher's job: every page goes through it, nothing else.
     expect(fetcher.get.mock.calls.map((c) => c[0])).toEqual([
@@ -275,6 +295,7 @@ describe("CompanyJobsService", () => {
       "https://acme.com/careers",
       "https://acme.com/careers/jobs/2-forklift",
       "https://acme.com/careers/jobs/3-sales",
+      "https://acme.icims.com/jobs",
     ]);
     expect(registry.build).toHaveBeenCalledWith(
       { name: "Greenhouse: acme", companyName: null },
@@ -296,8 +317,8 @@ describe("CompanyJobsService", () => {
       domain: "acme.com",
       siteId: "site-1",
       status: "done",
-      found: 4,
-      kept: 3,
+      found: 5,
+      kept: 4,
       closed: 2,
     });
     expect(read.sources).toEqual([
@@ -311,15 +332,259 @@ describe("CompanyJobsService", () => {
       },
       { name: "Greenhouse: acme", kind: "job_board", status: "read", found: 1, kept: 1, note: null },
       {
-        name: "iCIMS",
+        name: "iCIMS (acme.icims.com)",
         kind: "job_board",
-        status: "unsupported",
-        found: 0,
-        kept: 0,
-        note: "iCIMS can't be read yet",
+        status: "read",
+        found: 1,
+        kept: 1,
+        note: "one page read",
       },
     ]);
     expect(reads.save).toHaveBeenCalledWith(read);
+  });
+
+  it("reads any board a careers link points at, the way a directed search reads a site", async () => {
+    website({
+      "https://acme.com/":
+        a("https://jobs.acmehr.net/", "Careers") + a("https://www.linkedin.com/company/acme/jobs", "Jobs"),
+    });
+    sites.pageSources.mockResolvedValue({ site: site(), pages: [page("https://acme.com/", "home")] });
+    const listing = {
+      type: "job_pages" as const,
+      sitemaps: [],
+      list_pages: ["https://jobs.acmehr.net/"],
+      url_contains: "/job/",
+    };
+    detector.detect.mockResolvedValue(listing);
+    board({
+      kind: "posting",
+      posting: raw({ externalId: "h1", url: "https://jobs.acmehr.net/job/1", title: "Picker" }),
+    });
+    const [read] = await service().readSite("site-1");
+    expect(detector.detect).toHaveBeenCalledWith("https://jobs.acmehr.net/");
+    expect(detector.detect).toHaveBeenCalledTimes(1); // never LinkedIn
+    expect(registry.build).toHaveBeenCalledWith({ name: "jobs.acmehr.net", companyName: null }, listing);
+    expect(read.sources[1]).toEqual({
+      name: "jobs.acmehr.net",
+      kind: "job_board",
+      status: "read",
+      found: 1,
+      kept: 1,
+      note: null,
+    });
+    expect(saved.at(-1)).toEqual({ title: "Picker", origin: "job_board", adapter: "site:jobs.acmehr.net" });
+  });
+
+  it("names the job on a job page without structured data, and reads at most max_boards boards", async () => {
+    website({
+      "https://acme.com/":
+        a("/careers") + a("https://a.jobs-one.test/", "Jobs") + a("https://b.jobs-two.test/", "Jobs"),
+      "https://acme.com/careers": a("/careers/jobs/7-loader"),
+      "https://acme.com/careers/jobs/7-loader": "<h1>Warehouse Loader</h1><a href='#'>Apply now</a>",
+    });
+    const [read] = await service((c) => {
+      c.crawler.company_jobs.max_boards = 1;
+    }).readSite("site-1");
+    expect(saved[0]).toEqual({ title: "Warehouse Loader", origin: "company_site", adapter: "company_site" });
+    expect(read.sources.map((x) => x.name)).toEqual(["Company site", "a.jobs-one.test"]);
+    expect(read.sources[1]).toMatchObject({
+      status: "nothing",
+      note: "a.jobs-one.test could not be read (HTTP 404)",
+    });
+  });
+
+  it("reads a board drawn by JavaScript through the headless renderer, and says how to enable it when there is none", async () => {
+    const scripted = '<div id="root"></div><script src="a.js"></script><script src="b.js"></script>';
+    website({
+      "https://acme.com/": a("https://hire.acme-jobs.test/", "Careers"),
+      "https://hire.acme-jobs.test/": scripted,
+      "https://hire.acme-jobs.test/job/77-forklift": "<h1>Forklift Operator</h1><a>Apply now</a>",
+    });
+    sites.pageSources.mockResolvedValue({ site: site(), pages: [page("https://acme.com/", "home")] });
+    const [without] = await service().readSite("site-1");
+    expect(without.sources[1]).toMatchObject({
+      status: "nothing",
+      note: "hire.acme-jobs.test draws its jobs with JavaScript; set BROWSER_WS_ENDPOINT to read it",
+    });
+    renderer = {
+      available: true,
+      render: (url) =>
+        Promise.resolve(
+          url === "https://hire.acme-jobs.test/"
+            ? { html: a("/job/77-forklift", "Forklift Operator"), status: 200 }
+            : null,
+        ),
+    };
+    const [rendered] = await service().readSite("site-1");
+    expect(rendered.sources[1]).toEqual({
+      name: "hire.acme-jobs.test",
+      kind: "job_board",
+      status: "read",
+      found: 1,
+      kept: 1,
+      note: "1 job page opened",
+    });
+    renderer = { available: false, render: () => Promise.resolve(null) };
+  });
+
+  it("ties the jobs on a job-board search result to their employers, and crawls the employers' sites", async () => {
+    detector.detect.mockResolvedValue({
+      type: "job_pages",
+      sitemaps: [],
+      list_pages: [],
+      url_contains: "/job/",
+    });
+    board(
+      {
+        kind: "posting",
+        posting: raw({
+          externalId: "1",
+          url: "https://jobboard.test/job/1",
+          title: "Warehouse Associate",
+          companyName: "Acme",
+          companyUrl: "https://www.acme.com/",
+        }),
+      },
+      {
+        kind: "posting",
+        posting: raw({
+          externalId: "2",
+          url: "https://jobboard.test/job/2",
+          title: "Forklift Operator",
+          companyName: "Beta Freight, Inc.",
+          companyUrl: null,
+        }),
+      },
+      {
+        kind: "posting",
+        posting: raw({
+          externalId: "3",
+          url: "https://jobboard.test/job/3",
+          title: "Picker",
+          companyName: "Gamma LLC",
+          companyUrl: "https://jobboard.test/cmp/gamma",
+        }),
+      },
+      {
+        kind: "posting",
+        posting: raw({
+          externalId: "4",
+          url: "https://jobboard.test/job/4",
+          title: "Accountant",
+          companyName: "Acme",
+        }),
+      },
+    );
+    leads.listCompanies.mockImplementation(
+      async (f) =>
+        ({
+          data: f.q?.startsWith("Beta")
+            ? [{ name: "Beta Freight Inc", domain: "betafreight.com" }]
+            : [{ name: "Gamma Group", domain: "gamma.com" }],
+          meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+        }) as never,
+    );
+    const read = await service().readListing(
+      "warehousejobs",
+      "https://www.jobboard.test/search?q=warehouse",
+      "hit-1",
+    );
+    expect(postings.save.mock.calls.map((c) => [c[0].title, c[0].companyDomain, c[0].sourceName])).toEqual([
+      ["Warehouse Associate", "acme.com", "Search result: www.jobboard.test"],
+      ["Forklift Operator", "betafreight.com", "Search result: www.jobboard.test"],
+    ]);
+    expect(postings.closeMissing).not.toHaveBeenCalled();
+    expect(sites.registerFromHit.mock.calls.map((c) => c[0])).toEqual([
+      { domain: "acme.com", projectSlug: "warehousejobs", hitId: "hit-1", url: "https://acme.com/" },
+      {
+        domain: "betafreight.com",
+        projectSlug: "warehousejobs",
+        hitId: "hit-1",
+        url: "https://betafreight.com/",
+      },
+    ]);
+    expect(read).toMatchObject({
+      projectSlug: "warehousejobs",
+      domain: "jobboard.test",
+      siteId: null,
+      status: "done",
+      found: 4,
+      kept: 2,
+    });
+    expect(read?.sources[0].note).toBe(
+      "2 employers found; their sites are crawled next; 1 warehouse job skipped: employer website unknown",
+    );
+  });
+
+  it("says when a job-board search result has no warehouse jobs, or can't be read", async () => {
+    website({ "https://board.test/a": "<p>Nothing here</p>" });
+    const read = await service().readListing("warehousejobs", "https://board.test/a", "hit-2");
+    expect(read).toMatchObject({ status: "no_jobs", kept: 0, note: "no warehouse jobs on this page" });
+    fetcher.get.mockResolvedValue({ kind: "blocked_robots", url: "https://board.test/b" });
+    const blocked = await service().readListing("warehousejobs", "https://board.test/b", "hit-3");
+    expect(blocked?.sources[0]).toMatchObject({
+      status: "failed",
+      note: "https://board.test/b: robots.txt does not allow it",
+    });
+    projects.get.mockRejectedValueOnce(new NotFoundError("Project", "gone"));
+    expect(await service().readListing("gone", "https://board.test/a", "hit-4")).toBeNull();
+  });
+
+  it("keeps a directed search's job-board posting only once its employer is known", async () => {
+    postings.saveFound.mockResolvedValue("post-1");
+    const found = {
+      projectSlug: "warehousejobs",
+      sourceId: "s1",
+      sourceName: "Jooble",
+      runId: "r1",
+      adapter: "jooble",
+      externalId: "x",
+      url: "https://jooble.org/desc/1",
+      canonicalUrl: "https://jooble.org/desc/1",
+      title: "Warehouse Associate",
+      companyName: "Unknown Co",
+      companyDomain: null,
+      city: null,
+      state: null,
+      country: "US",
+      postedOn: null,
+      sourceUpdatedOn: null,
+      employmentType: null,
+      excerpt: null,
+      contactName: null,
+      contactEmail: null,
+      contactPhone: null,
+      score: 0.7,
+    };
+    expect(await service().saveBoardPosting(found)).toBeNull();
+    expect(postings.saveFound).not.toHaveBeenCalled();
+    expect(await service().saveBoardPosting({ ...found, companyUrl: "https://acme.com/about" })).toBe(
+      "post-1",
+    );
+    expect(postings.saveFound).toHaveBeenCalledWith(expect.objectContaining({ companyDomain: "acme.com" }));
+    expect(sites.registerFromHit).toHaveBeenCalledWith({
+      domain: "acme.com",
+      projectSlug: "warehousejobs",
+      hitId: "post-1",
+      url: "https://acme.com/",
+    });
+  });
+
+  it("queues a job-board search result once, unless reading company jobs is off", async () => {
+    expect(
+      await service().enqueueListing({ projectSlug: "warehousejobs", url: "https://b.test/x", hitId: "h1" }),
+    ).toBe(true);
+    expect(queue.add).toHaveBeenCalledWith(
+      "read-listing",
+      { projectSlug: "warehousejobs", url: "https://b.test/x", hitId: "h1" },
+      expect.objectContaining({ jobId: "listing-h1" }),
+    );
+    const off = service((c) => {
+      c.crawler.company_jobs.enabled = false;
+    });
+    expect(
+      await off.enqueueListing({ projectSlug: "warehousejobs", url: "https://b.test/x", hitId: "h1" }),
+    ).toBe(false);
   });
 
   it("closes nothing from a read that may have missed jobs", async () => {
@@ -359,9 +624,10 @@ describe("CompanyJobsService", () => {
         status: "failed",
         note: "Greenhouse: no such job board",
       }),
-      expect.objectContaining({ name: "iCIMS", status: "unsupported" }),
+      expect.objectContaining({ name: "iCIMS (acme.icims.com)", status: "read" }),
     ]);
-    expect(read.status).toBe("no_jobs");
+    // The iCIMS page still gave a job, so the company has one.
+    expect(read.status).toBe("done");
     expect(postings.closeMissing).not.toHaveBeenCalled();
   });
 
@@ -401,7 +667,7 @@ describe("CompanyJobsService", () => {
     reads.find.mockResolvedValue({ sources: [apollo] } as unknown as CompanyJobRead);
     const [read] = await service().readSite("site-1");
     expect(read.sources.at(-1)).toEqual(apollo);
-    expect(read.kept).toBe(5);
+    expect(read.kept).toBe(6);
   });
 
   it("queues one read per site, and explains when a company can't be read", async () => {
@@ -585,5 +851,10 @@ describe("CompanyJobsController and processor", () => {
     expect(worker.concurrency).toBe(3);
     await p.process({ data: { siteId: "site-1" } } as never);
     expect(svc.readSite).toHaveBeenCalledWith("site-1");
+    await p.process({
+      name: "read-listing",
+      data: { projectSlug: "warehousejobs", url: "https://b.test/x", hitId: "h1" },
+    } as never);
+    expect(svc.readListing).toHaveBeenCalledWith("warehousejobs", "https://b.test/x", "h1");
   });
 });

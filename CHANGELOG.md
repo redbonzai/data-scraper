@@ -2,14 +2,17 @@
 
 ## Unreleased
 
-### Phase 5.7a — Jobs for every company (2026-12-18)
+### Phase 5.7a — Every search resolves to warehouse jobs tied to an employer (2026-12-19)
 
-- **Company jobs** (Decision 0018): when a site crawl finishes (new `SiteCrawled` event), the company's jobs are read from its careers page, the job pages it links to (schema.org `JobPosting`) and the job boards its careers links point at: Greenhouse, Lever, SmartRecruiters, Ashby and Workday. Other applicant-tracking systems (iCIMS, Taleo, UKG, ADP, …) are named on the read as "can't be read yet". Only jobs whose title passes the project's directed-search rules are kept, fresh or not. Reading again updates postings in place and closes the ones a complete read no longer lists.
+- **Company jobs** (Decision 0018 and addendum): when a site crawl finishes (new `SiteCrawled` event), the company's jobs are read from its careers page, the job pages it links to, and any job board its careers links point at (up to `max_boards`). Boards with a published listing API (Greenhouse, Lever, SmartRecruiters, Ashby, Workday) are read through it; any other board through the same detector directed searches use (job sitemap, job links, job pages), then the page itself. LinkedIn and social networks are never read; robots.txt and pacing always apply.
+- **Job pages without structured data** still give a job when they read like one (a heading and a call to apply), for directed searches too.
+- **Job-board search results** (triage `listing`) are read for jobs (`JobListingFound`) instead of being dropped. Each job, and each job-board posting from a directed search, is tied to its employer's website (from the posting, else a company already known by name) and the employer's site is crawled next; a job whose employer can't be found is not kept, and the read says how many were skipped.
+- **Freshness**: a job with no posted date counts as fresh for `max_age_days` from when it was first seen, so undated open jobs are leads.
 - **Find jobs in Apollo**, on a company with none found: shows the credits it will spend (1 to learn Apollo's company id, 1 for the job list; nothing again the same day) and the month's balance, runs only when an admin confirms, refuses a stale confirmation (409) or one past the monthly cap, and is audited.
 - **Admin app**: a Jobs card on each company (open jobs, where each source got to, *Read jobs again*, Apollo with its cost); Job postings gains a *Found on* filter and *Read all companies' jobs* for companies crawled before this change.
-- Ashby and Workday are also target-source adapters for directed searches.
+- `JobSourceDetector` (discovery) is shared by target-source checks and company jobs; Ashby and Workday are also target-source adapters.
 - API: `GET /v1/company-jobs`, `POST /v1/company-jobs/read`, `POST /v1/company-jobs/read-all`, `GET /v1/company-jobs/apollo-estimate`, `POST /v1/company-jobs/apollo`; job postings gain `origin`, `closedAt` (nullable `sourceId`, `runId`) and the `origin`, `companyDomain`, `status` filters (closed postings are hidden by default).
-- Database: `job_postings.origin`, `closed_at`, nullable `source_id`/`run_id`, index on (`company_domain`, `origin`); new `company_job_reads` (migration `20261219050344_phase5_company_jobs`, additive). Config: `crawler.company_jobs`, `enrichment.credit_prices`.
+- Database: `job_postings.origin`, `closed_at`, nullable `source_id`/`run_id`, index on (`company_domain`, `origin`); new `company_job_reads` (migration `20261219050344_phase5_company_jobs`, additive). Config: `crawler.company_jobs` (incl. `max_boards`), `enrichment.credit_prices`.
 
 ### Phase 5e — Automatic mode and the daily summary (2026-12-18)
 

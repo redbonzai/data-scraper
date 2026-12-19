@@ -1,38 +1,16 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
-import { parse } from "node-html-parser";
-import { getDomain } from "tldts";
 import { PoliteFetchService, type RobotsDecision } from "@core/fetch";
 import { ProjectsService, type JobAdapterConfig } from "@domains/projects";
 import { JobSourceRegistry } from "../adapters/job-source.registry.js";
-import { describeFailure, JobSourceError } from "../adapters/job-source.port.js";
+import { JobSourceError } from "../adapters/job-source.port.js";
 import { DISCOVERY_CLOCK } from "../discovery.tokens.js";
-import { parseSitemap } from "../domain/posting.js";
+import { JobSourceDetector } from "./job-source-detector.service.js";
 import { freshWindow, postedDay } from "../domain/posting-dates.js";
 import { keywordsFor, TERMS_REASON, type SurveyResult, type TargetSource } from "../domain/target-source.js";
 
-/** Most requests one check makes to look for sitemaps, and to read one sample job. */
-const MAX_SITEMAP_LOOKUPS = 6;
+/** Most requests one check makes to read one sample job. */
 const MAX_SAMPLE_REQUESTS = 45;
 const MAX_SAMPLE_PAGES_WITHOUT_JOB = 3;
-const JOB_PATHS = [
-  "/job/",
-  "/jobs/",
-  "/job-",
-  "/careers/",
-  "/openings/",
-  "/vacancy/",
-  "/vacancies/",
-  "/positions/",
-];
-
-const ATS_LINKS: { type: "greenhouse" | "lever" | "smartrecruiters"; pattern: RegExp }[] = [
-  {
-    type: "greenhouse",
-    pattern: /(?:boards|job-boards)\.greenhouse\.io\/(?:embed\/job_board(?:\/js)?\?for=)?([A-Za-z0-9_-]+)/,
-  },
-  { type: "lever", pattern: /jobs\.lever\.co\/([A-Za-z0-9_-]+)/ },
-  { type: "smartrecruiters", pattern: /(?:careers|jobs)\.smartrecruiters\.com\/([A-Za-z0-9_-]+)/ },
-];
 
 /**
  * Checks whether a target source can be read: its recorded terms, robots.txt, which adapter fits (an official feed
@@ -45,6 +23,7 @@ export class SourceSurveyService {
   constructor(
     private readonly registry: JobSourceRegistry,
     private readonly fetcher: PoliteFetchService,
+    private readonly detector: JobSourceDetector,
     private readonly projects: ProjectsService,
     @Optional() @Inject(DISCOVERY_CLOCK) private readonly now: () => Date = () => new Date(),
   ) {}
@@ -71,14 +50,14 @@ export class SourceSurveyService {
 
     let robots: RobotsDecision = "unknown";
     try {
-      let adapter = pinned ?? adapterFromUrl(source.url);
+      let adapter = pinned ?? this.detector.fromUrl(source.url);
       if (!adapter || JobSourceRegistry.readsWebsite(adapter)) {
         const status = await this.fetcher.robotsStatus(source.url);
         robots = status.decision;
         if (robots === "disallowed") return no("robots.txt does not allow reading this site", robots);
         if (robots === "unknown")
           return no(`The site could not be reached (${status.failure ?? "unknown"})`, robots);
-        adapter ??= await this.detect(source.url);
+        adapter ??= await this.detector.detect(source.url);
         if (!adapter)
           return no("No job feed and no job pages with structured data were found on this site", robots);
       }
@@ -130,94 +109,4 @@ export class SourceSurveyService {
     // The source answered properly and simply has nothing matching right now.
     return { failure: null, dated: adapter.type !== "jooble" };
   }
-
-  private async detect(url: string): Promise<JobAdapterConfig | null> {
-    const page = await this.fetcher.get(url);
-    if (page.kind !== "ok") throw new JobSourceError(`The page could not be read: ${describeFailure(page)}`);
-    for (const { type, pattern } of ATS_LINKS) {
-      const board = pattern.exec(page.body)?.[1];
-      if (board && board !== "embed") return { type, board };
-    }
-    const origin = new URL(page.finalUrl).origin;
-    if (/jibecdn\.com/i.test(page.body)) return { type: "jibe", base_url: origin };
-
-    const sitemaps = await this.fetcher.sitemaps(page.finalUrl);
-    const found = await this.jobSitemap(
-      sitemaps.length ? sitemaps : [`${origin}/sitemap.xml`],
-      page.finalUrl,
-    );
-    if (found)
-      return { type: "job_pages", sitemaps: [found.sitemap], list_pages: [], url_contains: found.path };
-    const links = parse(page.body)
-      .querySelectorAll("a[href]")
-      .map((a) => a.getAttribute("href")!);
-    const path = jobPath(links);
-    return path ? { type: "job_pages", sitemaps: [], list_pages: [page.finalUrl], url_contains: path } : null;
-  }
-
-  /**
-   * The first sitemap (or index) that leads to job URLs. Ones under the same path as the page come first (a site may
-   * have one per country: /us/en/, /dach/de/), then ones named after jobs.
-   */
-  private async jobSitemap(
-    urls: string[],
-    pageUrl: string,
-  ): Promise<{ sitemap: string; path: string } | null> {
-    const domain = getDomain(pageUrl);
-    const usable = (u: string) => !/\.gz$/i.test(u) && getDomain(u) === domain;
-    const rank = (u: string) => sharedPath(u, pageUrl) * 2 + Number(/job|career/i.test(new URL(u).pathname));
-    const byJob = (a: string, b: string) => rank(b) - rank(a);
-    const queue = urls
-      .filter(usable)
-      .sort(byJob)
-      .map((u) => ({ read: u, use: u }));
-    for (let i = 0; i < queue.length && i < MAX_SITEMAP_LOOKUPS; i++) {
-      const { read, use } = queue[i];
-      const r = await this.fetcher.get(read);
-      if (r.kind !== "ok") continue;
-      const map = parseSitemap(r.body);
-      const locs = map.entries.map((e) => e.url);
-      if (map.kind === "index") {
-        // Keep the index, so new sitemap files it adds later are followed too.
-        queue.splice(
-          i + 1,
-          0,
-          ...locs
-            .filter(usable)
-            .sort(byJob)
-            .map((u) => ({ read: u, use })),
-        );
-        continue;
-      }
-      const path = jobPath(locs.filter(usable));
-      if (path) return { sitemap: use, path };
-    }
-    return null;
-  }
-}
-
-/** How many leading path segments two URLs have in common. */
-function sharedPath(a: string, b: string): number {
-  const [x, y] = [a, b].map((u) => new URL(u).pathname.split("/").filter(Boolean)) as [string[], string[]];
-  let n = 0;
-  while (n < x.length && n < y.length && x[n] === y[n]) n++;
-  return n;
-}
-
-/** The path part that job URLs share, when at least three different URLs carry it. */
-function jobPath(urls: string[]): string | null {
-  for (const p of JOB_PATHS) {
-    const n = new Set(urls.filter((u) => new RegExp(`${p}[^/?#]+`).test(u))).size;
-    if (n >= 3) return p;
-  }
-  return null;
-}
-
-function adapterFromUrl(url: string): JobAdapterConfig | null {
-  if (getDomain(url) === "jooble.org") return { type: "jooble", company_names: [] };
-  for (const { type, pattern } of ATS_LINKS) {
-    const board = pattern.exec(url)?.[1];
-    if (board) return { type, board };
-  }
-  return null;
 }

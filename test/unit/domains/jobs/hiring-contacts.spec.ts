@@ -321,7 +321,7 @@ describe("HiringContactsService", () => {
     expect(await svc.enqueueFresh("warehousejobs")).toEqual({ queued: 2 });
     expect(contacts.freshNeedingContact).toHaveBeenCalledWith(
       "warehousejobs",
-      { from: "2026-12-09", to: "2026-12-15" },
+      { from: "2026-12-09", to: "2026-12-15", firstSeenSince: new Date("2026-12-08T18:00:00Z") },
       new Date("2026-11-15T18:00:00Z"),
       500,
     );

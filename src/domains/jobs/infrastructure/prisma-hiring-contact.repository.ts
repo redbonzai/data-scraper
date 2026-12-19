@@ -1,15 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@core/database";
 import type { Prisma } from "@core/database/prisma-client";
-import type { FreshWindow } from "@domains/discovery";
 import type { HiringContact } from "../domain/hiring-contact.js";
+import type { JobWindow } from "../domain/job-posting.js";
+import { freshWhere } from "./prisma-job-posting.repository.js";
 import { HiringContactRepository } from "../repositories/hiring-contact.repository.js";
 
 const toContact = (r: Prisma.HiringContactGetPayload<object>): HiringContact => ({
   ...r,
   steps: (r.steps as unknown as string[]) ?? [],
 });
-const day = (d: string) => new Date(`${d}T00:00:00Z`);
 
 @Injectable()
 export class PrismaHiringContactRepository extends HiringContactRepository {
@@ -38,18 +38,21 @@ export class PrismaHiringContactRepository extends HiringContactRepository {
 
   async freshNeedingContact(
     projectSlug: string,
-    window: FreshWindow,
+    window: JobWindow,
     resolvedBefore: Date,
     limit: number,
   ): Promise<string[]> {
     const rows = await this.prisma.jobPosting.findMany({
       where: {
         projectSlug,
-        postedOn: { gte: day(window.from), lte: day(window.to) },
-        OR: [{ hiringContact: null }, { hiringContact: { resolvedAt: { lt: resolvedBefore } } }],
+        closedAt: null,
+        AND: [
+          freshWhere(window),
+          { OR: [{ hiringContact: null }, { hiringContact: { resolvedAt: { lt: resolvedBefore } } }] },
+        ],
       },
       select: { id: true },
-      orderBy: [{ postedOn: "desc" }, { id: "asc" }],
+      orderBy: [{ postedOn: { sort: "desc", nulls: "last" } }, { firstSeenAt: "desc" }, { id: "asc" }],
       take: limit,
     });
     return rows.map((r) => r.id);

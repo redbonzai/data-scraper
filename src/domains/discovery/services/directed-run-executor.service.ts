@@ -197,6 +197,7 @@ export class DirectedRunExecutor {
               (rules.source.kind === "employer" ? rules.source.companyName : null) ?? p.companyName,
             // Only an employer source says whose domain it is; a job board lists many companies.
             companyDomain: rules.source.kind === "employer" ? rules.source.companyDomain : null,
+            companyUrl: p.companyUrl ?? null,
             city: p.city,
             state: p.state,
             country: p.country,

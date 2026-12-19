@@ -3,12 +3,11 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { Queue } from "bullmq";
 import { ProvidersConfigService } from "@core/config";
 import { NotFoundError } from "@core/error";
-import { freshWindow } from "@domains/discovery";
 import { EnrichmentService } from "@domains/enrichment";
 import { isHiringTitle, LeadsService } from "@domains/leads";
 import { ProjectsService } from "@domains/projects";
 import { companyDomainOf, needsResolving, type HiringContact } from "../domain/hiring-contact.js";
-import { freshnessIn, type JobPosting } from "../domain/job-posting.js";
+import { freshnessIn, jobWindow, type JobPosting } from "../domain/job-posting.js";
 import {
   HIRING_CONTACT_REPOSITORY,
   HIRING_CONTACTS_QUEUE,
@@ -265,10 +264,10 @@ export class HiringContactsService {
 
   private async window(projectSlug: string) {
     const { timezone, max_age_days } = (await this.projects.getConfig(projectSlug)).directed_searches;
-    return freshWindow(this.now(), timezone, max_age_days);
+    return jobWindow(this.now(), timezone, max_age_days);
   }
 
   private async isFresh(p: JobPosting): Promise<boolean> {
-    return freshnessIn(p.postedOn, await this.window(p.projectSlug)) === "fresh";
+    return freshnessIn(p, await this.window(p.projectSlug)) === "fresh";
   }
 }

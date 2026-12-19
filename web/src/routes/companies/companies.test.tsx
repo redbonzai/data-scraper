@@ -176,12 +176,12 @@ const read = (o: Partial<CompanyJobRead> = {}): CompanyJobRead => ({
     },
     { name: "Greenhouse: acme", kind: "job_board", status: "read", found: 2, kept: 1, note: null },
     {
-      name: "iCIMS",
+      name: "iCIMS (careers-acme.icims.com)",
       kind: "job_board",
-      status: "unsupported",
+      status: "nothing",
       found: 0,
       kept: 0,
-      note: "iCIMS can't be read yet",
+      note: "no job listings found on careers-acme.icims.com",
     },
   ],
   ...o,
@@ -234,7 +234,9 @@ describe("companies", () => {
     );
     expect(screen.getByText(/2 warehouse-related jobs of 5 found; 1 no longer listed/)).toBeInTheDocument();
     expect(screen.getByText(/: read, 1 of 3 kept \(2 job pages opened\)/)).toBeInTheDocument();
-    expect(screen.getByText(/: can't be read yet \(iCIMS can't be read yet\)/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/: no jobs found \(no job listings found on careers-acme.icims.com\)/),
+    ).toBeInTheDocument();
     expect(screen.getAllByText("fresh")).toHaveLength(1);
     expect(
       api.calls.some((c) => c.url.includes("/v1/company-jobs?projectSlug=warehousejobs&domain=acme.com")),

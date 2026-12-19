@@ -1,22 +1,28 @@
 import { InjectQueue } from "@nestjs/bullmq";
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import type { Queue } from "bullmq";
+import { getDomain } from "tldts";
 import { AuditService } from "@core/audit";
 import { ProvidersConfigService } from "@core/config";
 import { NotFoundError } from "@core/error";
-import { PoliteFetchService } from "@core/fetch";
 import type { PaginatedResult } from "@core/types";
 import { StorageService } from "@core/storage";
 import { decidePolicy, type RegionSetting } from "@domains/compliance";
-import { SitesService, type PageRecord } from "@domains/crawling";
+import { PageReader, SitesService, type PageRecord } from "@domains/crawling";
 import {
   countryCode,
   detectJobBoard,
   freshWindow,
+  jobPostingFromPage,
   jobPostingsFromHtml,
+  JobSourceDetector,
   JobSourceError,
   JobSourceRegistry,
+  neverReadForJobs,
+  normalizeCompany,
+  scorePosting,
   stateCode,
+  type JobPostingFoundPayload,
   type DetectedJobBoard,
   type RawPosting,
   type TitleRules,
@@ -40,6 +46,8 @@ import { JobPostingsService } from "./job-postings.service.js";
 
 export const READ_COMPANY_JOBS = "read-company-jobs";
 export type ReadCompanyJobsData = { siteId: string };
+export const READ_LISTING = "read-listing";
+export type ReadListingData = { projectSlug: string; url: string; hitId: string };
 
 /** How many crawled sites one "read all" queues at most. */
 const READ_ALL_LIMIT = 5000;
@@ -78,8 +86,8 @@ export interface ApolloJobsResult {
 
 /**
  * Task 5.7a (Decision 0018): every crawled company's jobs, read from its careers page, the job pages that page
- * links to, and the job boards its careers links point at; and, when an admin asks and confirms the cost, from
- * Apollo. Only jobs whose title is relevant to the project are kept; all of them, fresh or not.
+ * links to, and any job board its careers links point at (robots.txt permitting); and, when an admin asks and
+ * confirms the cost, from Apollo. Only jobs whose title is relevant to the project are kept; all of them, fresh or not.
  */
 @Injectable()
 export class CompanyJobsService {
@@ -92,8 +100,9 @@ export class CompanyJobsService {
     private readonly sites: SitesService,
     private readonly leads: LeadsService,
     private readonly registry: JobSourceRegistry,
+    private readonly detector: JobSourceDetector,
     private readonly enrichment: EnrichmentService,
-    private readonly fetcher: PoliteFetchService,
+    private readonly reader: PageReader,
     private readonly storage: StorageService,
     private readonly providers: ProvidersConfigService,
     private readonly audit: AuditService,
@@ -142,6 +151,97 @@ export class CompanyJobsService {
     return { queued: ids.length };
   }
 
+  /** Queues a read of a job board or directory that a general search found (one read per search result). */
+  async enqueueListing(d: ReadListingData): Promise<boolean> {
+    if (!this.cfg.enabled) return false;
+    await this.queue.add(READ_LISTING, d, {
+      jobId: `listing-${d.hitId}`,
+      attempts: 3,
+      backoff: { type: "exponential", delay: 60_000 },
+      removeOnComplete: true,
+      removeOnFail: 500,
+    });
+    return true;
+  }
+
+  /**
+   * Worker: reads the jobs on a job-board search result and ties each relevant one to its employer (Decision 0018).
+   * Jobs whose employer website can't be found are not kept; the read says how many. Each employer's site is
+   * crawled next, which reads its own jobs and finds its contacts.
+   */
+  async readListing(projectSlug: string, url: string, hitId: string): Promise<CompanyJobRead | null> {
+    const [p] = await this.projectRules([projectSlug]);
+    if (!p) return null;
+    const host = new URL(url).hostname.toLowerCase();
+    const boardDomain = getDomain(host) ?? host;
+    const s = await this.readBoard(
+      {
+        label: `Search result: ${host}`,
+        key: `listing:${host}`,
+        url,
+        feed: detectJobBoard(url)?.feed ?? null,
+      },
+      p,
+    );
+    const byEmployer = new Map<string, RawPosting[]>();
+    let relevant = 0;
+    let unknown = 0;
+    for (const raw of s.raws) {
+      if (!scorePosting(raw, p.rules).relevant) continue;
+      relevant++;
+      const domain = await this.resolveEmployer(raw.companyName, raw.companyUrl ?? null, boardDomain);
+      if (!domain) {
+        unknown++;
+        continue;
+      }
+      byEmployer.set(domain, [...(byEmployer.get(domain) ?? []), raw]);
+    }
+    let kept = 0;
+    for (const [domain, raws] of byEmployer) {
+      const r = await this.storeSource(p, domain, raws[0].companyName, { ...s, raws, complete: false });
+      kept += r.kept;
+      await this.crawlEmployer(domain, projectSlug, hitId);
+    }
+    const notes = [s.line.note];
+    if (byEmployer.size)
+      notes.push(
+        `${byEmployer.size} employer${byEmployer.size === 1 ? "" : "s"} found; their sites are crawled next`,
+      );
+    if (unknown)
+      notes.push(`${unknown} warehouse job${unknown === 1 ? "" : "s"} skipped: employer website unknown`);
+    const line: JobSourceLine = { ...s.line, kept, note: notes.filter(Boolean).join("; ") || null };
+    const read: CompanyJobRead = {
+      projectSlug,
+      domain: boardDomain,
+      siteId: null,
+      status: readStatus([line], kept),
+      sources: [line],
+      found: s.raws.length,
+      kept,
+      closed: 0,
+      note: relevant ? null : "no warehouse jobs on this page",
+      readAt: this.now(),
+    };
+    await this.reads.save(read);
+    return read;
+  }
+
+  /**
+   * A directed search's posting from a job board (no employer domain): stored under its employer when the employer
+   * can be found, and the employer's site crawled; otherwise not kept (Decision 0018). Returns the posting id.
+   */
+  async saveBoardPosting(f: JobPostingFoundPayload): Promise<string | null> {
+    const boardDomain = getDomain(new URL(f.url).hostname) ?? "";
+    const domain = await this.resolveEmployer(f.companyName, f.companyUrl ?? null, boardDomain);
+    if (!domain) {
+      this.logger.debug(`Skipped "${f.title}" from ${f.sourceName}: employer website unknown`);
+      return null;
+    }
+    const id = await this.postings.saveFound({ ...f, companyDomain: domain });
+    await this.crawlEmployer(domain, f.projectSlug, id);
+    return id;
+  }
+
   /** Worker: reads one site's jobs and stores them for each of its projects. */
   async readSite(siteId: string): Promise<CompanyJobRead[]> {
     let source: Awaited<ReturnType<SitesService["pageSources"]>>;
@@ -170,7 +270,8 @@ export class CompanyJobsService {
     const sources: SourceRead[] = [await this.readOwnSite(site.domain, careers, careersHtml, links)];
     const boards = new Map<string, DetectedJobBoard>();
     for (const l of links) {
-      const b = detectJobBoard(l.url);
+      if (boards.size >= this.cfg.max_boards) break;
+      const b = detectJobBoard(l.url, l.text, site.domain);
       if (b && !boards.has(b.key)) boards.set(b.key, b);
     }
     for (const b of boards.values()) sources.push(await this.readBoard(b, projects[0]));
@@ -317,12 +418,12 @@ export class CompanyJobsService {
     const more = targets.length > this.cfg.max_job_pages;
     let failed = 0;
     for (const url of targets.slice(0, this.cfg.max_job_pages)) {
-      const r = await this.fetcher.get(url);
-      if (r.kind !== "ok" || (r.contentType && !/html/i.test(r.contentType))) {
+      const r = await this.reader.read(url);
+      if (r.kind !== "ok") {
         failed++;
         continue;
       }
-      raws.push(...jobPostingsFromHtml(r.body, r.finalUrl, 5));
+      raws.push(...jobsOnPage(r.html, r.url));
     }
     const opened = Math.min(targets.length, this.cfg.max_job_pages);
     const nothing = careers.length === 0 && opened === 0 && raws.length === 0;
@@ -348,26 +449,22 @@ export class CompanyJobsService {
     };
   }
 
+  /**
+   * Any job board (Decision 0018): its published listing API when it has one, otherwise its pages, read like a
+   * directed search reads a site (job sitemap or job links, structured job data), through the robots-aware fetcher.
+   */
   private async readBoard(b: DetectedJobBoard, p: ProjectRules): Promise<SourceRead> {
-    if (!b.supported)
-      return {
-        line: {
-          name: b.name,
-          kind: "job_board",
-          status: "unsupported",
-          found: 0,
-          kept: 0,
-          note: `${b.name} can't be read yet`,
-        },
-        origin: "job_board",
-        adapter: b.key,
-        raws: [],
-        complete: false,
-      };
     const raws: RawPosting[] = [];
     let more = false;
+    const host = new URL(b.url).hostname;
     try {
-      const adapter = this.registry.build({ name: b.label, companyName: null }, b.adapter);
+      const how = b.feed ?? (await this.detector.detect(b.url));
+      if (!how) {
+        // No feed, sitemap or job links the detector could use: read the page the crawler's way (rendered when it
+        // is drawn by JavaScript and a renderer is configured), its jobs and the job pages it links to.
+        return await this.readBoardPages(b, host);
+      }
+      const adapter = this.registry.build({ name: b.label, companyName: null }, how);
       for await (const item of adapter.postings({
         keywords: [...p.rules.keywords],
         window: freshWindow(this.now(), p.timeZone, p.maxAgeDays),
@@ -377,6 +474,7 @@ export class CompanyJobsService {
       })) {
         if (item.kind === "posting") raws.push(item.posting);
         if (item.kind === "more_left") more = true;
+        if (item.kind === "blocked_robots") throw new JobSourceError(`robots.txt does not allow ${item.url}`);
       }
     } catch (err) {
       if (!(err instanceof JobSourceError)) throw err;
@@ -408,6 +506,60 @@ export class CompanyJobsService {
       adapter: b.key,
       raws,
       complete: !more,
+    };
+  }
+
+  /** A board read through its pages: the page's own jobs, then up to max_job_pages job pages it links to. */
+  private async readBoardPages(b: DetectedJobBoard, host: string): Promise<SourceRead> {
+    const none = (status: JobSourceLine["status"], note: string): SourceRead => ({
+      line: { name: b.label, kind: "job_board", status, found: 0, kept: 0, note },
+      origin: "job_board",
+      adapter: b.key,
+      raws: [],
+      complete: false,
+    });
+    const page = await this.reader.read(b.url);
+    if (page.kind === "blocked") throw new JobSourceError(`${b.url}: ${page.reason}`);
+    if (page.kind === "failed") return none("nothing", `${host} could not be read (${page.reason})`);
+    const raws = jobsOnPage(page.html, page.url);
+    const boardDomain = getDomain(new URL(page.url).hostname) ?? host;
+    const targets = jobPageLinks(
+      linksIn(page.html, page.url),
+      boardDomain,
+      [b.url, page.url],
+      this.cfg.max_job_pages + 1,
+    );
+    let failed = 0;
+    for (const url of targets.slice(0, this.cfg.max_job_pages)) {
+      const r = await this.reader.read(url);
+      if (r.kind === "ok") raws.push(...jobsOnPage(r.html, r.url));
+      else failed++;
+    }
+    if (!raws.length)
+      return none(
+        "nothing",
+        !page.rendered && PageReader.looksScripted(page.html, page.url) && !this.reader.canRender
+          ? `${host} draws its jobs with JavaScript; set BROWSER_WS_ENDPOINT to read it`
+          : `no job listings found on ${host}`,
+      );
+    const opened = Math.min(targets.length, this.cfg.max_job_pages);
+    const notes = [opened ? `${opened} job page${opened === 1 ? "" : "s"} opened` : "one page read"];
+    if (failed) notes.push(`${failed} could not be read`);
+    if (targets.length > this.cfg.max_job_pages)
+      notes.push(`more job pages than max_job_pages (${this.cfg.max_job_pages})`);
+    return {
+      line: {
+        name: b.label,
+        kind: "job_board",
+        status: failed || targets.length > this.cfg.max_job_pages ? "partial" : "read",
+        found: raws.length,
+        kept: 0,
+        note: notes.join("; "),
+      },
+      origin: "job_board",
+      adapter: b.key,
+      raws,
+      complete: false,
     };
   }
 
@@ -508,6 +660,35 @@ export class CompanyJobsService {
     return out;
   }
 
+  /**
+   * The employer's registrable domain: from the website the posting gives (not the board itself, a job directory or
+   * a social network), else from a company already in Lead Engine with the same name. Both are free.
+   */
+  private async resolveEmployer(
+    name: string | null,
+    companyUrl: string | null,
+    boardDomain: string,
+  ): Promise<string | null> {
+    const listings = new Set(this.providers.config.discovery.listing_domains);
+    if (companyUrl) {
+      try {
+        const d = getDomain(new URL(companyUrl).hostname);
+        if (d && d !== boardDomain && !listings.has(d) && !neverReadForJobs(companyUrl)) return d;
+      } catch {
+        // Not a URL: fall through to the name.
+      }
+    }
+    const wanted = name ? normalizeCompany(name) : "";
+    if (wanted.length < 2) return null;
+    const page = await this.leads.listCompanies({ q: name! }, 1, 10);
+    return page.data.find((c) => c.domain && normalizeCompany(c.name) === wanted)?.domain ?? null;
+  }
+
+  /** Registers the employer's site for a crawl (skipped when crawled recently); its jobs are read after it. */
+  private async crawlEmployer(domain: string, projectSlug: string, sourceId: string): Promise<void> {
+    await this.sites.registerFromHit({ domain, projectSlug, hitId: sourceId, url: `https://${domain}/` });
+  }
+
   private async companyName(domain: string): Promise<string | null> {
     const id = (await this.leads.companyIdsByDomain([domain])).get(domain);
     if (!id) return null;
@@ -520,7 +701,15 @@ export class CompanyJobsService {
       const stored = await this.storage.getText(page.storageKey).catch(() => null);
       if (stored !== null) return stored;
     }
-    const r = await this.fetcher.get(page.url);
-    return r.kind === "ok" ? r.body : null;
+    const r = await this.reader.read(page.url);
+    return r.kind === "ok" ? r.html : null;
   }
+}
+
+/** The jobs a page describes: its JSON-LD JobPostings, or the one job a page without structured data names. */
+function jobsOnPage(html: string, url: string): RawPosting[] {
+  const listed = jobPostingsFromHtml(html, url, MAX_POSTINGS_PER_PAGE);
+  if (listed.length) return listed;
+  const one = jobPostingFromPage(html, url);
+  return one ? [one] : [];
 }

@@ -1,6 +1,6 @@
 import { parse } from "node-html-parser";
 import { getDomain } from "tldts";
-import { canonicalJobUrl, jobPostingFromHtml, parseSitemap, type SitemapEntry } from "../domain/posting.js";
+import { canonicalJobUrl, jobPostingFromPage, parseSitemap, type SitemapEntry } from "../domain/posting.js";
 import { postedDay } from "../domain/posting-dates.js";
 import {
   describeFailure,
@@ -91,10 +91,15 @@ export class JobPagesAdapter implements JobSourceAdapter {
       const r = await this.fetcher.get(e.url);
       if (r.kind === "ok") {
         failures = 0;
-        const posting = jobPostingFromHtml(r.body, e.url);
+        const posting = jobPostingFromPage(r.body, e.url);
         yield posting
           ? { kind: "posting", url: e.url, version, posting }
-          : { kind: "not_a_posting", url: e.url, version, reason: "no JobPosting data on the page" };
+          : {
+              kind: "not_a_posting",
+              url: e.url,
+              version,
+              reason: "not a job page (no job data, no call to apply)",
+            };
       } else if (r.kind === "blocked_robots") {
         yield { kind: "blocked_robots", url: e.url };
       } else if (isTransient(r)) {

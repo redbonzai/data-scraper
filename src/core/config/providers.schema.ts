@@ -194,7 +194,7 @@ export const providersConfigSchema = z
         backoff_base_ms: z.number().int().min(1000),
         /**
          * Task 5.7a: after a site is crawled, its jobs are read from the careers page, the job pages it links to and
-         * the job boards (Greenhouse, Lever, Workday, …) its careers links point at.
+         * any job board its careers links point at (robots.txt permitting).
          */
         company_jobs: z
           .object({
@@ -203,11 +203,19 @@ export const providersConfigSchema = z
             max_job_pages: z.number().int().min(0).max(200),
             /** Requests per job board per read (a page of results each). */
             max_board_requests: z.number().int().min(1).max(100),
+            /** Job boards on other sites read per company (any board its careers links point at). */
+            max_boards: z.number().int().min(0).max(20).default(5),
             /** Sites read in parallel by one worker. */
             concurrency: z.number().int().min(1).max(8),
           })
           .strict()
-          .default({ enabled: true, max_job_pages: 25, max_board_requests: 10, concurrency: 2 }),
+          .default({
+            enabled: true,
+            max_job_pages: 25,
+            max_board_requests: 10,
+            max_boards: 5,
+            concurrency: 2,
+          }),
       })
       .strict(),
   })

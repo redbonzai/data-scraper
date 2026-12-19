@@ -10,3 +10,4 @@ export {
 export { SitesService, type PageView } from "./services/sites.service.js";
 export type { PageRecord, Site } from "./domain/site.js";
 export type { PageType } from "./domain/pages.js";
+export { PageReader, type ReadPage } from "./services/page-reader.service.js";

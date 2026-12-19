@@ -1,8 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@core/database";
 import type { Prisma } from "@core/database/prisma-client";
-import type { FreshWindow } from "@domains/discovery";
-import type { JobOrigin, JobPosting, JobPostingFilter } from "../domain/job-posting.js";
+import type { JobOrigin, JobPosting, JobPostingFilter, JobWindow } from "../domain/job-posting.js";
 import { JobPostingRepository, type JobPostingDraft } from "../repositories/job-posting.repository.js";
 
 const toDate = (day: string | null) => (day === null ? null : new Date(`${day}T00:00:00Z`));
@@ -11,6 +10,19 @@ const toDay = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 function toJobPosting(r: Prisma.JobPostingGetPayload<object>): JobPosting {
   const { canonicalUrl: _canonicalUrl, ...rest } = r;
   return { ...rest, postedOn: toDay(r.postedOn), sourceUpdatedOn: toDay(r.sourceUpdatedOn) };
+}
+
+/** Dated within the window, or undated and first seen within it (see JobWindow). */
+export function freshWhere(window: JobWindow): Prisma.JobPostingWhereInput {
+  return {
+    OR: [
+      { postedOn: { gte: toDate(window.from)!, lte: toDate(window.to)! } },
+      {
+        OR: [{ postedOn: null }, { postedOn: { gt: toDate(window.to)! } }],
+        firstSeenAt: { gte: window.firstSeenSince },
+      },
+    ],
+  };
 }
 
 @Injectable()
@@ -77,7 +89,7 @@ export class PrismaJobPostingRepository extends JobPostingRepository {
 
   async list(
     f: JobPostingFilter,
-    window: FreshWindow,
+    window: JobWindow,
     skip: number,
     take: number,
   ): Promise<{ rows: JobPosting[]; total: number }> {
@@ -85,9 +97,13 @@ export class PrismaJobPostingRepository extends JobPostingRepository {
     const to = toDate(window.to)!;
     const has = (s: string) => ({ contains: s, mode: "insensitive" as const });
     const and: Prisma.JobPostingWhereInput[] = [];
-    if (f.freshness === "fresh") and.push({ postedOn: { gte: from, lte: to } });
+    if (f.freshness === "fresh") and.push(freshWhere(window));
     if (f.freshness === "stale") and.push({ postedOn: { lt: from } });
-    if (f.freshness === "undated") and.push({ OR: [{ postedOn: null }, { postedOn: { gt: to } }] });
+    if (f.freshness === "undated")
+      and.push({
+        OR: [{ postedOn: null }, { postedOn: { gt: to } }],
+        firstSeenAt: { lt: window.firstSeenSince },
+      });
     if (f.sourceId) and.push({ sourceId: f.sourceId });
     if (f.company) and.push({ OR: [{ companyName: has(f.company) }, { companyDomain: has(f.company) }] });
     if (f.location)

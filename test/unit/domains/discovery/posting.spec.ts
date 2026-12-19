@@ -210,6 +210,7 @@ describe("schema.org JobPosting", () => {
       updated: null,
       employmentType: "Full-time",
       text: "Lead the team",
+      companyUrl: null,
     });
     const graph = jobPostingFromHtml(
       ld({

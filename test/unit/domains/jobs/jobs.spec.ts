@@ -54,7 +54,13 @@ describe("JobPostingsService", () => {
     expect((await svc.get("j1")).freshness).toBe("fresh");
     now = new Date("2026-12-16T18:00:00Z");
     expect((await svc.get("j1")).freshness).toBe("stale");
-    expect(freshnessIn("2027-01-01", { from: "2026-12-09", to: "2026-12-15" })).toBe("undated");
+    const w = { from: "2026-12-09", to: "2026-12-15", firstSeenSince: new Date("2026-12-09T00:00:00Z") };
+    expect(freshnessIn({ postedOn: "2027-01-01", firstSeenAt: new Date("2026-12-01T00:00:00Z") }, w)).toBe(
+      "undated",
+    );
+    // No posted date: fresh while we first saw it within the window (owner, 2026-12-18).
+    expect(freshnessIn({ postedOn: null, firstSeenAt: new Date("2026-12-14T00:00:00Z") }, w)).toBe("fresh");
+    expect(freshnessIn({ postedOn: null, firstSeenAt: new Date("2026-12-08T23:00:00Z") }, w)).toBe("undated");
     repo.findById.mockResolvedValue(null);
     await expect(svc.get("x")).rejects.toThrow("JobPosting");
   });
@@ -80,7 +86,7 @@ describe("JobPostingsService", () => {
     ]);
     expect(repo.list).toHaveBeenCalledWith(
       { projectSlug: "w", freshness: "fresh", q: "fork", hasContact: false },
-      { from: "2026-12-09", to: "2026-12-15" },
+      { from: "2026-12-09", to: "2026-12-15", firstSeenSince: new Date("2026-12-08T18:00:00Z") },
       0,
       20,
     );
@@ -103,6 +109,39 @@ describe("JobPostingsService", () => {
     await new JobsHandlers(svc, contacts, companyJobs).onJobPostingFound({ payload: found } as never);
     const d = repo.save.mock.calls[0][0];
     expect([d.contactName, d.contactEmail, d.contactPhone]).toEqual(expected);
+  });
+  it("stores a directed posting without the employer website it came with (not a column)", async () => {
+    await svc.saveFound({ ...found, companyUrl: "https://acme.com" });
+    expect(repo.save.mock.calls[0][0]).not.toHaveProperty("companyUrl");
+    expect(repo.save.mock.calls[0][0]).toMatchObject({
+      origin: "directed",
+      companyDomain: found.companyDomain,
+    });
+  });
+  it("keeps a job-board posting only once its employer is known, then looks up its contact", async () => {
+    const h = new JobsHandlers(svc, contacts, companyJobs);
+    companyJobs.saveBoardPosting.mockResolvedValueOnce(null).mockResolvedValueOnce("p9");
+    await h.onJobPostingFound({ payload: { ...found, companyDomain: null } } as never);
+    expect(contacts.enqueueIfFresh).not.toHaveBeenCalled();
+    await h.onJobPostingFound({ payload: { ...found, companyDomain: null } } as never);
+    expect(contacts.enqueueIfFresh).toHaveBeenCalledWith("p9");
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+  it("reads the jobs on a job board a general search found", async () => {
+    await new JobsHandlers(svc, contacts, companyJobs).onJobListingFound({
+      payload: {
+        hitId: "h1",
+        runId: "r1",
+        projectSlug: "warehousejobs",
+        url: "https://board.test/x",
+        domain: "board.test",
+      },
+    } as never);
+    expect(companyJobs.enqueueListing).toHaveBeenCalledWith({
+      projectSlug: "warehousejobs",
+      url: "https://board.test/x",
+      hitId: "h1",
+    });
   });
   it("reads a crawled company's jobs next, without looking up a hiring contact", async () => {
     await new JobsHandlers(svc, contacts, companyJobs).onSiteCrawled({

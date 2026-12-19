@@ -4,6 +4,8 @@ export { SearchRunsService } from "./services/search-runs.service.js";
 export {
   SEARCH_HIT_ACCEPTED,
   type SearchHitAcceptedPayload,
+  JOB_LISTING_FOUND,
+  type JobListingFoundPayload,
   JOB_POSTING_FOUND,
   type JobPostingFoundPayload,
   SEARCH_PROFILE_CHANGED,
@@ -21,7 +23,9 @@ export {
   countryCode,
   excerptOf,
   genericContactOnly,
+  jobPostingFromPage,
   jobPostingsFromHtml,
+  normalizeCompany,
   postingContact,
   scorePosting,
   stateCode,
@@ -29,6 +33,7 @@ export {
   type RawPosting,
   type TitleRules,
 } from "./domain/posting.js";
-export { detectJobBoard, type DetectedJobBoard } from "./domain/job-boards.js";
+export { detectJobBoard, neverReadForJobs, type DetectedJobBoard } from "./domain/job-boards.js";
+export { JobSourceDetector } from "./services/job-source-detector.service.js";
 export { JobSourceRegistry } from "./adapters/job-source.registry.js";
 export { JobSourceError, type JobSourceContext, type JobSourceItem } from "./adapters/job-source.port.js";

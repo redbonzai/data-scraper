@@ -61,6 +61,7 @@ describe("Worker: source check → directed search → job postings (integration
     const fresh = await app
       .get(JobPostingsService)
       .list({ projectSlug: "warehousejobs", freshness: "fresh" });
-    expect(fresh.meta.total).toBe(2);
+    // Two dated within the window, and the undated one first seen today (owner, 2026-12-18).
+    expect(fresh.meta.total).toBe(3);
   });
 });

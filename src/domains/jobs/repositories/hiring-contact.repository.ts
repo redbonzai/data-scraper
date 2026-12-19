@@ -1,4 +1,4 @@
-import type { FreshWindow } from "@domains/discovery";
+import type { JobWindow } from "../domain/job-posting.js";
 import type { HiringContact } from "../domain/hiring-contact.js";
 
 export abstract class HiringContactRepository {
@@ -8,7 +8,7 @@ export abstract class HiringContactRepository {
   /** Fresh postings in a project with no resolution, or one older than `resolvedBefore`. */
   abstract freshNeedingContact(
     projectSlug: string,
-    window: FreshWindow,
+    window: JobWindow,
     resolvedBefore: Date,
     limit: number,
   ): Promise<string[]>;

@@ -31,6 +31,7 @@ describe("Worker: fresh posting → hiring contact → lead (integration, fake A
     city?: string;
     postedOn?: string | null;
     email?: string;
+    firstSeenAt?: Date;
   }) =>
     (
       await prisma.jobPosting.create({
@@ -52,7 +53,7 @@ describe("Worker: fresh posting → hiring contact → lead (integration, fake A
           score: 1,
           adapter: "jibe",
           runId,
-          firstSeenAt: new Date(),
+          firstSeenAt: o.firstSeenAt ?? new Date(),
           lastSeenAt: new Date(),
         },
       })
@@ -146,29 +147,35 @@ describe("Worker: fresh posting → hiring contact → lead (integration, fake A
     });
   });
 
-  it("queues fresh postings without a contact and the worker resolves them; old and undated ones are left alone", async () => {
+  it("queues fresh postings without a contact and the worker resolves them; old ones are left alone", async () => {
     const fresh = await addPosting({ domain: "dhl.com", company: "DHL" });
     const old = await addPosting({ domain: "dhl.com", company: "DHL", postedOn: "2026-01-02" });
-    const undated = await addPosting({ domain: "dhl.com", company: "DHL", postedOn: null });
+    // No posted date: fresh while first seen within the window (owner, 2026-12-18), old once first seen before it.
+    const undatedNew = await addPosting({ domain: "dhl.com", company: "DHL", postedOn: null });
+    const undatedOld = await addPosting({
+      domain: "dhl.com",
+      company: "DHL",
+      postedOn: null,
+      firstSeenAt: new Date(Date.now() - 30 * 86_400_000),
+    });
     const { queued } = await contacts.enqueueFresh("warehousejobs");
-    expect(queued).toBe(1);
-    await until(async () => (await prisma.hiringContact.count({ where: { postingId: fresh } })) === 1);
-    expect(await prisma.hiringContact.count({ where: { postingId: { in: [old, undated] } } })).toBe(0);
+    expect(queued).toBe(2);
+    await until(
+      async () =>
+        (await prisma.hiringContact.count({ where: { postingId: { in: [fresh, undatedNew] } } })) === 2,
+    );
+    expect(await prisma.hiringContact.count({ where: { postingId: { in: [old, undatedOld] } } })).toBe(0);
     expect(await contacts.enqueueFresh("warehousejobs")).toEqual({ queued: 0 });
 
     const list = await app
       .get(JobPostingsService)
       .list({ projectSlug: "warehousejobs", freshness: "fresh", hiringContact: "found", company: "DHL" });
-    expect(list.data).toEqual([
-      expect.objectContaining({
-        id: fresh,
-        hiringContact: expect.objectContaining({ source: "enrichment" }),
-      }),
-    ]);
+    expect(list.data.map((p) => p.id).sort()).toEqual([fresh, undatedNew].sort());
+    expect(list.data.every((p) => p.hiringContact?.source === "enrichment")).toBe(true);
     const pending = await app
       .get(JobPostingsService)
       .list({ projectSlug: "warehousejobs", freshness: "all", hiringContact: "pending", company: "DHL" });
-    expect(pending.data.map((p) => p.id).sort()).toEqual([old, undated].sort());
+    expect(pending.data.map((p) => p.id).sort()).toEqual([old, undatedOld].sort());
   });
 
   it("drops a hiring contact as soon as it is suppressed", async () => {

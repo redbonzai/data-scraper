@@ -33,6 +33,23 @@ export function searchProfileChanged(
   });
 }
 
+export const JOB_LISTING_FOUND = "JobListingFound";
+/**
+ * A search result on a job board or job directory (a "listing" hit). Its jobs are read and tied to their employers
+ * (Decision 0018), so job boards a general search finds lead to companies too.
+ */
+export type JobListingFoundPayload = {
+  hitId: string;
+  runId: string;
+  projectSlug: string;
+  url: string;
+  domain: string;
+};
+
+export function jobListingFound(p: JobListingFoundPayload, at: Date): DomainEvent<JobListingFoundPayload> {
+  return createDomainEvent(JOB_LISTING_FOUND, "SearchRun", p.runId, p, at);
+}
+
 export const JOB_POSTING_FOUND = "JobPostingFound";
 /** A relevant posting that is fresh, or has no posted date. Contact details are already region-checked. */
 export type JobPostingFoundPayload = {
@@ -47,6 +64,8 @@ export type JobPostingFoundPayload = {
   title: string;
   companyName: string | null;
   companyDomain: string | null;
+  /** The employer's website as the posting gives it, used to find its domain when the source is a job board. */
+  companyUrl?: string | null;
   city: string | null;
   state: string | null;
   country: string | null;

@@ -14,7 +14,6 @@ const STATUS_WORDS: Record<JobSourceLine["status"], string> = {
   read: "read",
   partial: "read in part",
   failed: "couldn't be read",
-  unsupported: "can't be read yet",
   nothing: "no jobs found",
 };
 const credits = (n: number) => `${n} Apollo credit${n === 1 ? "" : "s"}`;

@@ -31,6 +31,34 @@ const WEBSITES: Record<string, string> = {
   "https://acme.test/careers/jobs/3-sales-rep": ld({ "@type": "JobPosting", title: "Sales Representative" }),
   "https://beta.test/": a("https://beta.wd5.myworkdayjobs.com/en-US/Careers"),
   "https://empty.test/": "<p>Welcome</p>",
+  // A careers site with no feed: job links, one job page with structured data, one without.
+  "https://gamma.test/": a("https://careers.gamma-hr.test/"),
+  "https://careers.gamma-hr.test/": a("/job/1") + a("/job/2") + a("/job/3"),
+  "https://careers.gamma-hr.test/job/1": ld({
+    "@type": "JobPosting",
+    title: "Warehouse Associate",
+    datePosted: "2026-12-15",
+  }),
+  "https://careers.gamma-hr.test/job/2":
+    "<h1>Material Handler</h1><p>Nights.</p><a href='/apply'>Apply now</a>",
+  "https://careers.gamma-hr.test/job/3": "<h1>HR Coordinator</h1><a href='/apply'>Apply now</a>",
+  // A job board a general search found.
+  "https://www.bigboard.test/search?q=warehouse": a("/job/a") + a("/job/b") + a("/job/c"),
+  "https://www.bigboard.test/job/a": ld({
+    "@type": "JobPosting",
+    title: "Forklift Operator",
+    hiringOrganization: { name: "Acme Corp", sameAs: "https://www.acme.test/" },
+  }),
+  "https://www.bigboard.test/job/b": ld({
+    "@type": "JobPosting",
+    title: "Package Handler",
+    hiringOrganization: { name: "Unknown Freight" },
+  }),
+  "https://www.bigboard.test/job/c": ld({
+    "@type": "JobPosting",
+    title: "Accountant",
+    hiringOrganization: { name: "Acme Corp", sameAs: "https://www.acme.test/" },
+  }),
 };
 
 /**
@@ -48,6 +76,7 @@ describe("Company jobs (integration)", () => {
   const today = freshWindow(new Date(), TZ, 1).to;
 
   const fetcher = {
+    sitemaps: () => Promise.resolve([] as string[]),
     get: (url: string): Promise<FetchOutcome> => {
       asked.push(url);
       const body = WEBSITES[url];
@@ -250,6 +279,47 @@ describe("Company jobs (integration)", () => {
     const company = await companyJobs.companyJobs("warehousejobs", "acme.test");
     expect(company.postings.meta.total).toBe(3);
     expect(company.read?.sources.map((s) => s.name)).toEqual(["Company site", "Greenhouse: acme"]);
+  });
+
+  it("reads a careers site with no feed through its pages, and counts an undated job as fresh", async () => {
+    const gamma = await crawledSite("gamma.test", [["https://gamma.test/", "home"]]);
+    const [read] = await companyJobs.readSite(gamma);
+    expect(read.sources.map((x) => [x.name, x.status, x.found, x.kept])).toEqual([
+      ["Company site", "nothing", 0, 0],
+      ["careers.gamma-hr.test", "read", 3, 2],
+    ]);
+    const fresh = await postings.list({
+      projectSlug: "warehousejobs",
+      freshness: "fresh",
+      companyDomain: "gamma.test",
+    });
+    expect(fresh.data.map((p) => [p.title, p.postedOn, p.freshness])).toEqual([
+      ["Warehouse Associate", "2026-12-15", expect.any(String)],
+      ["Material Handler", null, "fresh"],
+    ]);
+  });
+
+  it("ties a job board's jobs to their employers, and skips the ones whose employer is unknown", async () => {
+    const read = await companyJobs.readListing(
+      "warehousejobs",
+      "https://www.bigboard.test/search?q=warehouse",
+      randomUUID(),
+    );
+    expect(read).toMatchObject({ domain: "bigboard.test", status: "done", found: 3, kept: 1 });
+    expect(read?.sources[0].note).toBe(
+      "1 employer found; their sites are crawled next; 1 warehouse job skipped: employer website unknown",
+    );
+    const fromBoard = await prisma.jobPosting.findFirstOrThrow({
+      where: { title: "Forklift Operator", companyDomain: "acme.test", origin: "job_board" },
+    });
+    expect(fromBoard.sourceName).toBe("Search result: www.bigboard.test");
+    expect(await prisma.jobPosting.count({ where: { title: "Package Handler" } })).toBe(0);
+    // The employer's site is linked to the project (crawled again when it's due).
+    const acme = await prisma.site.findUniqueOrThrow({
+      where: { domain: "acme.test" },
+      include: { sources: true },
+    });
+    expect(acme.sources.length).toBe(2);
   });
 
   it("finds jobs in Apollo only at the confirmed cost, and keeps them on the company's record", async () => {

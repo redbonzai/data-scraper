@@ -23,3 +23,14 @@ Admins see exactly who gets each email and why, and Apollo credits are spent onl
 
 - **Look up every company in Apollo automatically:** spends credits on companies nobody will email.
 - **Keep generic inboxes as a fallback everywhere:** the owner wants named hiring managers; generic inboxes stay only where the law points us to them (EU/UK).
+
+## Addendum (2026-12-19): any job board, every job tied to an employer
+
+The owner clarified: every search, general or directed, must end in a company with open warehouse jobs and a hiring contact to email, and no job board is excluded except where robots.txt or our own rules say so.
+
+- **Any board.** A careers link to any other site is read: through the board's published listing API when it has one (Greenhouse, Lever, SmartRecruiters, Ashby, Workday — a fast path, not a limit), otherwise the way a directed search reads a site (`JobSourceDetector`: job sitemap, job links, structured job pages), and failing that the page itself. Directed searches and company jobs share the detector. At most `crawler.company_jobs.max_boards` boards are read per company.
+- **Pages without structured data.** A job page with no schema.org `JobPosting` still yields a job when it reads like one (a heading and a call to apply); the title rules decide relevance as for any posting.
+- **Search results on job boards** (triage decision `listing`) are read for jobs instead of being dropped (`JobListingFound`).
+- **Every job is tied to an employer website**, or it isn't kept. The employer's domain comes from the posting (hiringOrganization sameAs/url), else from a company already in Lead Engine with the same name; both are free. The employer's site is then crawled, which reads its own jobs and finds its contacts. A job-board posting whose employer can't be found is skipped, and the read says how many.
+- **Undated jobs are fresh for `max_age_days` from when we first saw them**, so open jobs on boards that show no date are leads too.
+- **Guardrails.** Reading sites is bounded by robots.txt, polite crawling (one request at a time per site, crawl delay), the per-read limits, and the owner's exclusion of LinkedIn and social networks. CAN-SPAM governs the emails we send (one-to-one, footer, unsubscribe; Decision 0013), not which sites we read.

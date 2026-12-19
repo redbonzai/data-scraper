@@ -20,7 +20,7 @@ import { countryOf, triageRules } from "../domain/rules.js";
 import { estimateCredits } from "../domain/search-profile.js";
 import { ACTIVE_RUN_STATUSES, monthStart } from "../domain/search-run.js";
 import { triageHit } from "../domain/triage.js";
-import { searchHitAccepted } from "../events/discovery.events.js";
+import { jobListingFound, searchHitAccepted } from "../events/discovery.events.js";
 import { SearchProfileRepository } from "../repositories/search-profile.repository.js";
 import { SearchRunRepository, type NewHit } from "../repositories/search-run.repository.js";
 
@@ -169,6 +169,15 @@ export class SearchRunExecutor {
                   domain: h.domain,
                   score: h.score,
                 },
+                at,
+              ),
+            ),
+          // Job boards and directories aren't companies, but their jobs lead to companies (Decision 0018).
+          ...hits
+            .filter((h) => h.decision === "listing")
+            .map((h) =>
+              jobListingFound(
+                { hitId: h.id, runId, projectSlug: profile.projectSlug, url: h.url, domain: h.domain },
                 at,
               ),
             ),

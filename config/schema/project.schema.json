@@ -39,11 +39,7 @@
           }
         }
       },
-      "required": [
-        "slug",
-        "name",
-        "connector"
-      ],
+      "required": ["slug", "name", "connector"],
       "additionalProperties": false
     },
     "segments": {
@@ -69,17 +65,10 @@
           },
           "personal_data": {
             "type": "string",
-            "enum": [
-              "full",
-              "generic_inboxes_only"
-            ]
+            "enum": ["full", "generic_inboxes_only"]
           }
         },
-        "required": [
-          "code",
-          "enabled",
-          "personal_data"
-        ],
+        "required": ["code", "enabled", "personal_data"],
         "additionalProperties": false
       }
     },
@@ -116,10 +105,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "source",
-                  "list"
-                ],
+                "required": ["source", "list"],
                 "additionalProperties": false
               },
               {
@@ -138,10 +124,7 @@
                     }
                   }
                 },
-                "required": [
-                  "source",
-                  "values"
-                ],
+                "required": ["source", "values"],
                 "additionalProperties": false
               }
             ]
@@ -156,10 +139,7 @@
           },
           "schedule": {
             "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "max_results_per_query": {
             "default": 30,
@@ -174,11 +154,7 @@
             "maximum": 90
           }
         },
-        "required": [
-          "name",
-          "queries",
-          "locations"
-        ],
+        "required": ["name", "queries", "locations"],
         "additionalProperties": false
       }
     },
@@ -218,10 +194,7 @@
           }
         }
       },
-      "required": [
-        "timezone",
-        "max_age_days"
-      ],
+      "required": ["timezone", "max_age_days"],
       "additionalProperties": false
     },
     "hiring_contacts": {
@@ -249,9 +222,7 @@
           }
         }
       },
-      "required": [
-        "titles"
-      ],
+      "required": ["titles"],
       "additionalProperties": false
     },
     "outreach": {
@@ -281,10 +252,7 @@
                 "maxLength": 80
               }
             },
-            "required": [
-              "email",
-              "name"
-            ],
+            "required": ["email", "name"],
             "additionalProperties": false
           }
         },
@@ -319,10 +287,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "employer",
-              "job_board"
-            ]
+            "enum": ["employer", "job_board"]
           },
           "url": {
             "type": "string",
@@ -346,9 +311,7 @@
                     }
                   }
                 },
-                "required": [
-                  "type"
-                ],
+                "required": ["type"],
                 "additionalProperties": false
               },
               {
@@ -363,10 +326,7 @@
                     "format": "uri"
                   }
                 },
-                "required": [
-                  "type",
-                  "base_url"
-                ],
+                "required": ["type", "base_url"],
                 "additionalProperties": false
               },
               {
@@ -400,10 +360,7 @@
                     "maxLength": 100
                   }
                 },
-                "required": [
-                  "type",
-                  "url_contains"
-                ],
+                "required": ["type", "url_contains"],
                 "additionalProperties": false
               },
               {
@@ -418,10 +375,7 @@
                     "pattern": "^[A-Za-z0-9_-]{1,100}$"
                   }
                 },
-                "required": [
-                  "type",
-                  "board"
-                ],
+                "required": ["type", "board"],
                 "additionalProperties": false
               },
               {
@@ -436,10 +390,7 @@
                     "pattern": "^[A-Za-z0-9_-]{1,100}$"
                   }
                 },
-                "required": [
-                  "type",
-                  "board"
-                ],
+                "required": ["type", "board"],
                 "additionalProperties": false
               },
               {
@@ -454,10 +405,7 @@
                     "pattern": "^[A-Za-z0-9_-]{1,100}$"
                   }
                 },
-                "required": [
-                  "type",
-                  "board"
-                ],
+                "required": ["type", "board"],
                 "additionalProperties": false
               },
               {
@@ -472,10 +420,7 @@
                     "pattern": "^[A-Za-z0-9_-]{1,100}$"
                   }
                 },
-                "required": [
-                  "type",
-                  "board"
-                ],
+                "required": ["type", "board"],
                 "additionalProperties": false
               },
               {
@@ -498,12 +443,7 @@
                     "pattern": "^[A-Za-z0-9_-]{1,100}$"
                   }
                 },
-                "required": [
-                  "type",
-                  "host",
-                  "tenant",
-                  "site"
-                ],
+                "required": ["type", "host", "tenant", "site"],
                 "additionalProperties": false
               }
             ]
@@ -520,16 +460,11 @@
                 "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}$"
               }
             },
-            "required": [
-              "name",
-              "domain"
-            ],
+            "required": ["name", "domain"],
             "additionalProperties": false
           },
           "countries": {
-            "default": [
-              "US"
-            ],
+            "default": ["US"],
             "type": "array",
             "items": {
               "type": "string",
@@ -554,10 +489,7 @@
           },
           "schedule": {
             "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "terms": {
             "default": {
@@ -569,11 +501,7 @@
             "properties": {
               "status": {
                 "type": "string",
-                "enum": [
-                  "unreviewed",
-                  "restricted",
-                  "allowed"
-                ]
+                "enum": ["unreviewed", "restricted", "allowed"]
               },
               "url": {
                 "default": null,
@@ -600,17 +528,11 @@
                 ]
               }
             },
-            "required": [
-              "status"
-            ],
+            "required": ["status"],
             "additionalProperties": false
           }
         },
-        "required": [
-          "name",
-          "kind",
-          "url"
-        ],
+        "required": ["name", "kind", "url"],
         "additionalProperties": false
       }
     },
@@ -639,10 +561,7 @@
           "maximum": 1
         }
       },
-      "required": [
-        "keywords_positive",
-        "min_score"
-      ],
+      "required": ["keywords_positive", "min_score"],
       "additionalProperties": false
     },
     "enterprise_watchlist": {
@@ -667,11 +586,7 @@
           "card_type": {
             "default": "company",
             "type": "string",
-            "enum": [
-              "company",
-              "contact",
-              "deal"
-            ]
+            "enum": ["company", "contact", "deal"]
           },
           "stages": {
             "minItems": 2,
@@ -709,15 +624,7 @@
                 },
                 "type": {
                   "type": "string",
-                  "enum": [
-                    "text",
-                    "number",
-                    "date",
-                    "select",
-                    "multiselect",
-                    "url",
-                    "boolean"
-                  ]
+                  "enum": ["text", "number", "date", "select", "multiselect", "url", "boolean"]
                 },
                 "options": {
                   "type": "array",
@@ -727,20 +634,12 @@
                   }
                 }
               },
-              "required": [
-                "key",
-                "type"
-              ],
+              "required": ["key", "type"],
               "additionalProperties": false
             }
           }
         },
-        "required": [
-          "name",
-          "stages",
-          "won_stage",
-          "lost_stage"
-        ],
+        "required": ["name", "stages", "won_stage", "lost_stage"],
         "additionalProperties": false
       }
     },
@@ -754,33 +653,17 @@
               "type": "boolean"
             },
             "default_folder_id": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "enabled",
-            "default_folder_id"
-          ],
+          "required": ["enabled", "default_folder_id"],
           "additionalProperties": false
         }
       },
-      "required": [
-        "google_sheets"
-      ],
+      "required": ["google_sheets"],
       "additionalProperties": false
     }
   },
-  "required": [
-    "version",
-    "project",
-    "segments",
-    "regions",
-    "relevance",
-    "pipelines",
-    "exports"
-  ],
+  "required": ["version", "project", "segments", "regions", "relevance", "pipelines", "exports"],
   "additionalProperties": false
 }

@@ -1,5 +1,5 @@
-import { detectJobBoard } from "@domains/discovery/domain/job-boards";
-import { jobPostingsFromHtml } from "@domains/discovery/domain/posting";
+import { detectJobBoard, neverReadForJobs } from "@domains/discovery/domain/job-boards";
+import { jobPostingFromPage, jobPostingsFromHtml } from "@domains/discovery/domain/posting";
 import {
   AtsFeedAdapter,
   WorkdayAdapter,
@@ -61,43 +61,93 @@ describe("detectJobBoard", () => {
       { type: "workday", host: "acme.wd5.myworkdayjobs.com", tenant: "acme", site: "External" },
       "Workday: acme/External",
     ],
-    [
-      "https://acme.wd1.myworkdayjobs.com/Careers",
-      { type: "workday", host: "acme.wd1.myworkdayjobs.com", tenant: "acme", site: "Careers" },
-      "Workday: acme/Careers",
-    ],
-  ])("reads %s", (url, adapter, label) => {
+  ])("reads %s through its published feed", (url, feed, label) => {
     const b = detectJobBoard(url);
-    expect(b).toMatchObject({ supported: true, adapter, label });
-    // Every detected board is a valid adapter config, so the registry can build it.
-    expect(jobAdapterSchema.safeParse((b as { adapter: unknown }).adapter).success).toBe(true);
+    expect(b).toMatchObject({ feed, label, url });
+    // Every feed is a valid adapter config, so the registry can build it.
+    expect(jobAdapterSchema.safeParse(b?.feed).success).toBe(true);
   });
 
   it("gives the same key for links to the same board", () => {
     expect(detectJobBoard("https://jobs.lever.co/Acme/1")?.key).toBe(
       detectJobBoard("https://jobs.lever.co/acme")?.key,
     );
+    expect(detectJobBoard("https://acme.icims.com/jobs/1")?.key).toBe(
+      detectJobBoard("https://acme.icims.com/jobs/search")?.key,
+    );
   });
 
   it.each([
-    ["https://careers-acme.icims.com/jobs/search", "iCIMS"],
-    ["https://acme.taleo.net/careersection/2/jobsearch.ftl", "Taleo"],
-    ["https://recruiting.ultipro.com/ACM1000/JobBoard/x", "UKG"],
-    ["https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html", "ADP"],
-    ["https://acme.wd5.myworkdayjobs.com/", "Workday"],
-    ["https://boards.eu.greenhouse.io/acme", "Greenhouse EU"],
-  ])("names %s as a board it can't read yet", (url, name) => {
-    expect(detectJobBoard(url)).toMatchObject({ supported: false, name });
+    ["https://careers-acme.icims.com/jobs/search", "iCIMS (careers-acme.icims.com)"],
+    ["https://acme.taleo.net/careersection/2/jobsearch.ftl", "Taleo (acme.taleo.net)"],
+    ["https://recruiting.ultipro.com/ACM1000/JobBoard/x", "UKG (recruiting.ultipro.com)"],
+    ["https://acme.wd5.myworkdayjobs.com/", "Workday (acme.wd5.myworkdayjobs.com)"],
+  ])("reads any other applicant-tracking site through its pages: %s", (url, label) => {
+    expect(detectJobBoard(url)).toMatchObject({ feed: null, label, key: expect.stringMatching(/^site:/) });
   });
 
-  it.each([
-    "https://acme.com/careers",
-    "mailto:jobs@acme.com",
-    "not a url",
-    "https://boards.greenhouse.io/",
-    "ftp://jobs.lever.co/acme",
-  ])("ignores %s", (url) => {
-    expect(detectJobBoard(url)).toBeNull();
+  it("counts any site a careers link points at as a board, by its text or path", () => {
+    expect(detectJobBoard("https://apply.acmehr.com/", "Careers")).toMatchObject({
+      feed: null,
+      label: "apply.acmehr.com",
+    });
+    expect(detectJobBoard("https://acmehr.com/open-positions/jobs")).toMatchObject({ feed: null });
+    expect(detectJobBoard("https://jobs-acme.example.org/")).toMatchObject({ feed: null });
+    expect(detectJobBoard("https://acme-partners.com/about", "Our partners")).toBeNull();
+  });
+
+  it("never treats the company's own site, LinkedIn or social networks as a board", () => {
+    expect(detectJobBoard("https://careers.acme.com/jobs", "Careers", "acme.com")).toBeNull();
+    expect(detectJobBoard("https://www.linkedin.com/company/acme/jobs", "Jobs")).toBeNull();
+    expect(detectJobBoard("https://www.facebook.com/acme/jobs", "Careers")).toBeNull();
+    expect(neverReadForJobs("https://x.com/acme")).toBe(true);
+    expect(neverReadForJobs("not a url")).toBe(true);
+    expect(neverReadForJobs("https://acme.com/careers")).toBe(false);
+  });
+
+  it.each(["mailto:jobs@acme.com", "not a url", "ftp://jobs.lever.co/acme"])("ignores %s", (url) => {
+    expect(detectJobBoard(url, "Careers")).toBeNull();
+  });
+});
+
+describe("jobPostingFromPage", () => {
+  const page = (body: string, head = "") => `<html><head>${head}</head><body>${body}</body></html>`;
+  it("prefers the page's structured data", () => {
+    const html = page(
+      `<script type="application/ld+json">${JSON.stringify({ "@type": "JobPosting", title: "Picker", hiringOrganization: { name: "Acme", sameAs: ["https://acme.com"] } })}</script><h1>Ignored</h1>`,
+    );
+    expect(jobPostingFromPage(html, "https://board.test/j/1")).toMatchObject({
+      title: "Picker",
+      companyUrl: "https://acme.com",
+    });
+  });
+
+  it("takes the heading of a page that reads like one job: a title and a call to apply", () => {
+    const html = page(
+      "<nav>Home</nav><h1> Forklift  Operator </h1><p>Lift things all day.</p><a href='/apply'>Apply now</a>",
+    );
+    expect(jobPostingFromPage(html, "https://board.test/j/2?utm_source=x")).toEqual(
+      expect.objectContaining({
+        externalId: "https://board.test/j/2",
+        url: "https://board.test/j/2?utm_source=x",
+        title: "Forklift Operator",
+        posted: null,
+        companyUrl: null,
+      }),
+    );
+    expect(
+      jobPostingFromPage(
+        page("<h1>Apply</h1><p>Apply now</p>", "<title>Order Picker | Acme Jobs</title>"),
+        "https://b.test/3",
+      )?.title,
+    ).toBe("Order Picker");
+  });
+
+  it("leaves pages that don't read like a job", () => {
+    expect(
+      jobPostingFromPage(page("<h1>Warehouse Associate</h1><p>Great place to work.</p>"), "https://b.test/4"),
+    ).toBeNull();
+    expect(jobPostingFromPage(page("<h1>Careers</h1><a>Apply now</a>"), "https://b.test/5")).toBeNull();
   });
 });
 

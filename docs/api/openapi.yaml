@@ -1127,7 +1127,7 @@ paths:
       - name: freshness
         in: query
         required: false
-        description: 'Default fresh: posted in the last 7 calendar days, today included'
+        description: 'Default fresh: posted in the last 7 calendar days, today included, or with no posted date and first seen within the last 7 days. undated: no posted date and first seen earlier.'
         schema:
           type: string
           enum:
@@ -7562,7 +7562,7 @@ components:
       properties:
         name:
           type: string
-          description: '"Company site", "Greenhouse: acme", "iCIMS", "Apollo"'
+          description: '"Company site", "Greenhouse: acme", "iCIMS (careers-acme.icims.com)", "Search result: www.indeed.com", "Apollo"'
         kind:
           type: string
           enum:
@@ -7575,7 +7575,6 @@ components:
           - read
           - partial
           - failed
-          - unsupported
           - nothing
         found:
           type: integer
