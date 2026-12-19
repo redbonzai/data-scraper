@@ -117,7 +117,7 @@
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true,
     "esbuild@0.28.2": true,
-    "msgpackr-extract@3.0.7": true,
-    "@parcel/watcher": false
+    "@parcel/watcher": false,
+    "msgpackr-extract": false
   }
 }
