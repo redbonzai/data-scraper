@@ -54,6 +54,10 @@ outreach:
     sync_every_minutes: 5         # how often replies and bounces are read
     bounce_pause_rate: 0.05       # pause a campaign when bounces exceed 5% of sends …
     bounce_pause_min_sent: 20     # … once it has sent at least this many
+    daily_summary_hour: 17        # each sender gets the day's numbers by email after 5 pm (project time zone)
+  automatic:                      # Task 5.6: a super admin can let a proven campaign draft and send without approval
+    min_approved_sends: 25        # emails a person approved and sent first
+    draft_every_minutes: 30       # automatic campaigns look for new fresh postings this often
   cold_email: { provider: null, enabled: false, sending_domain: null }   # bulk cold email: never. One-to-one outreach is per project (outreach in projects/*.yaml, Decision 0013)
 google:
   oauth_client_id_env: GOOGLE_CLIENT_ID

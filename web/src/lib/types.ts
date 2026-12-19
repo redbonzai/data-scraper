@@ -191,7 +191,16 @@ export interface Page {
   rawHtmlUrl: string | null;
 }
 
-export type FindingKind = "company_name" | "description" | "email" | "phone" | "address" | "social" | "job_title" | "person" | "segment_hint";
+export type FindingKind =
+  | "company_name"
+  | "description"
+  | "email"
+  | "phone"
+  | "address"
+  | "social"
+  | "job_title"
+  | "person"
+  | "segment_hint";
 
 export interface Finding {
   kind: FindingKind;
@@ -206,7 +215,15 @@ export interface Finding {
 export interface SiteFindings {
   siteId: string;
   domain: string;
-  pages: { pageId: string; url: string; pageType: string; status: "pending" | "done" | "skipped" | "failed"; reason: string | null; findingCount: number; extractedAt: string | null }[];
+  pages: {
+    pageId: string;
+    url: string;
+    pageType: string;
+    status: "pending" | "done" | "skipped" | "failed";
+    reason: string | null;
+    findingCount: number;
+    extractedAt: string | null;
+  }[];
   findings: Finding[];
 }
 
@@ -265,9 +282,25 @@ export interface ContactSummary {
 export interface Company extends CompanySummary {
   description: string | null;
   lastExtractedAt: string | null;
-  locations: { id: string; line1: string | null; line2: string | null; city: string | null; region: string | null; postalCode: string | null; country: string; isHq: boolean }[];
+  locations: {
+    id: string;
+    line1: string | null;
+    line2: string | null;
+    city: string | null;
+    region: string | null;
+    postalCode: string | null;
+    country: string;
+    isHq: boolean;
+  }[];
   contactPoints: ContactPoint[];
-  hiringSignals: { id: string; roleTitle: string; pageId: string | null; url: string | null; firstSeenAt: string; lastSeenAt: string }[];
+  hiringSignals: {
+    id: string;
+    roleTitle: string;
+    pageId: string | null;
+    url: string | null;
+    firstSeenAt: string;
+    lastSeenAt: string;
+  }[];
   contacts: ContactSummary[];
   sources: { kind: string; ref: string; at: string }[];
 }
@@ -419,7 +452,8 @@ export interface EnrichmentUsage {
 }
 
 export type OutreachVariant = "A" | "B";
-export type OutreachDraftStatus = "pending" | "approved" | "rejected" | "sending" | "sent" | "failed" | "cancelled";
+export type OutreachDraftStatus =
+  "pending" | "approved" | "rejected" | "sending" | "sent" | "failed" | "cancelled";
 export type CallOutcome = "spoke" | "left_message" | "not_interested" | "do_not_call";
 
 export interface OutreachJob {
@@ -453,6 +487,8 @@ export interface OutreachCampaign extends OutreachCampaignInput {
   abTestActive: boolean;
   abWinner: OutreachVariant | null;
   pausedReason: string | null;
+  automaticSince: string | null;
+  automaticBy: string | null;
   generation: OutreachGeneration | null;
   createdBy: string | null;
   createdAt: string;
@@ -492,6 +528,7 @@ export interface OutreachMailbox {
   connectedAt: string | null;
   lastSentAt: string | null;
   lastSyncAt: string | null;
+  lastSummaryDay: string | null;
   lastError: string | null;
 }
 
@@ -513,6 +550,7 @@ export interface GenerateDraftsResult {
   calls: number;
   skipped: Record<string, number>;
   paragraphFallbacks: number;
+  autoApproved: number;
 }
 
 export interface OutreachDraft {
@@ -583,4 +621,13 @@ export interface OutreachResults {
   moreSendsNeeded: number | null;
   abTestActive: boolean;
   abWinner: OutreachVariant | null;
+}
+
+export interface OutreachAutomaticReadiness {
+  ready: boolean;
+  reasons: string[];
+  personApprovedSends: number;
+  minApprovedSends: number;
+  rates: { bounce: number | null; reply: number | null; unsubscribe: number | null };
+  stats: { sent: number; bounced: number; replied: number; unsubscribed: number };
 }

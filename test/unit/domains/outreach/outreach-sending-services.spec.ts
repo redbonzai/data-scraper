@@ -23,11 +23,15 @@ import type {
   OutreachRepository,
 } from "@domains/outreach/repositories/outreach.repository";
 import type { CampaignsService } from "@domains/outreach/services/campaigns.service";
+import type { AutomaticService } from "@domains/outreach/services/automatic.service";
 import { DraftGenerationService } from "@domains/outreach/services/draft-generation.service";
+import type { SummaryService } from "@domains/outreach/services/summary.service";
 import type { DraftsService } from "@domains/outreach/services/drafts.service";
 import { OutreachLinksService } from "@domains/outreach/services/links.service";
 import { MAILBOX_STATE_COOKIE, MailboxesService } from "@domains/outreach/services/mailboxes.service";
 import {
+  AUTOMATIC_TICK_JOB,
+  SUMMARY_TICK_JOB,
   OutreachDraftsProcessor,
   OutreachSchedules,
   OutreachSendProcessor,
@@ -72,6 +76,7 @@ const mailbox = (o: Partial<Mailbox> = {}): Mailbox => ({
   connectedAt: NOW,
   lastSentAt: null,
   lastSyncAt: null,
+  lastSummaryDay: null,
   lastError: null,
   createdAt: NOW,
   updatedAt: NOW,
@@ -730,6 +735,32 @@ describe("SendingService", () => {
     expect(fake.sent).toHaveLength(0);
   });
 
+  it("sends a system-approved draft only while the campaign is automatic", async () => {
+    repo.findDraft.mockResolvedValue(draft({ reviewedBy: "system:automatic" }));
+    expect(await svc.send("d1")).toBe("deferred");
+    expect(repo.revertAutomaticApprovals).toHaveBeenCalledWith("c1");
+    expect(fake.sent).toHaveLength(0);
+    repo.findDraft.mockResolvedValue(draft({ status: "sending", reviewedBy: "system:automatic" }));
+    expect(await svc.send("d1")).toBe("deferred");
+    expect(repo.endSendAttempt).toHaveBeenCalledWith("d1", "approved", "Back in approval mode");
+    repo.findCampaign.mockResolvedValue(campaign({ mode: "automatic" }));
+    repo.findDraft.mockResolvedValue(draft({ reviewedBy: "system:automatic" }));
+    expect(await svc.send("d1")).toBe("sent");
+  });
+
+  it("ends automatic mode when it pauses an automatic campaign", async () => {
+    repo.findCampaign.mockResolvedValue(campaign({ mode: "automatic" }));
+    repo.sendStats.mockResolvedValueOnce({ sent: 40, bounced: 3 });
+    repo.revertAutomaticApprovals.mockResolvedValue(2);
+    await svc.pauseIfBouncing("c1");
+    expect(repo.revertAutomaticApprovals).toHaveBeenCalledWith("c1");
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        after: expect.objectContaining({ automaticEnded: true, draftsBackToQueue: 2 }),
+      }),
+    );
+  });
+
   it("checks Gmail for an earlier attempt before sending again", async () => {
     await fake.send("rt", Buffer.from("Message-ID: <d1@warehousejobs.com>\r\n\r\nx").toString("base64url"));
     repo.findDraft.mockResolvedValue(
@@ -768,6 +799,9 @@ describe("SendingService", () => {
     expect(repo.updateCampaign).toHaveBeenCalledWith("c1", {
       status: "paused",
       pausedReason: "Spam complaint reported",
+      mode: "approval",
+      automaticSince: null,
+      automaticBy: null,
     });
     repo.findDraft.mockResolvedValueOnce(draft());
     await expect(svc.recordComplaint("d1", "owner")).rejects.toBeInstanceOf(ConflictError);
@@ -783,6 +817,9 @@ describe("SendingService", () => {
     expect(repo.updateCampaign).toHaveBeenCalledWith("c1", {
       status: "paused",
       pausedReason: "Bounces reached 7.5% of 40 sent (limit 5%)",
+      mode: "approval",
+      automaticSince: null,
+      automaticBy: null,
     });
     repo.sendStats.mockResolvedValueOnce({ sent: 40, bounced: 3 });
     repo.findCampaign.mockResolvedValueOnce(campaign({ status: "paused" }));
@@ -933,7 +970,7 @@ describe("DraftGenerationService", () => {
   });
 
   it("runs the generation and records the result or the error", async () => {
-    const result = { created: 2, calls: 1, skipped: {}, paragraphFallbacks: 0 };
+    const result = { created: 2, calls: 1, skipped: {}, paragraphFallbacks: 0, autoApproved: 0 };
     drafts.generate.mockResolvedValueOnce(result).mockRejectedValueOnce(new Error("db down"));
     await svc.run({ campaignId: "c1", actor: "me" });
     expect(repo.updateCampaign).toHaveBeenNthCalledWith(1, "c1", {
@@ -964,18 +1001,23 @@ describe("DraftGenerationService", () => {
 describe("outreach processors and schedules", () => {
   it("route jobs by name and register the ticks", async () => {
     const generation = mock<DraftGenerationService>();
-    await new OutreachDraftsProcessor(generation).process({
-      data: { campaignId: "c1", actor: null },
-    } as never);
+    const automatic = mock<AutomaticService>();
+    const dp = new OutreachDraftsProcessor(generation, automatic);
+    await dp.process({ name: "generate", data: { campaignId: "c1", actor: null } } as never);
     expect(generation.run).toHaveBeenCalledWith({ campaignId: "c1", actor: null });
+    await dp.process({ name: AUTOMATIC_TICK_JOB, data: {} } as never);
+    expect(automatic.tick).toHaveBeenCalled();
 
     const sending = mock<SendingService>();
-    const sp = new OutreachSendProcessor(sending);
+    const summary = mock<SummaryService>();
+    const sp = new OutreachSendProcessor(sending, summary);
     await sp.process({ name: SEND_TICK_JOB, data: {} } as never);
     await sp.process({ name: SEND_DRAFT_JOB, data: { draftId: "d1" } } as never);
+    await sp.process({ name: SUMMARY_TICK_JOB, data: {} } as never);
     expect(await sp.process({ name: "other", data: {} } as never)).toBeUndefined();
     expect(sending.tick).toHaveBeenCalled();
     expect(sending.send).toHaveBeenCalledWith("d1");
+    expect(summary.tick).toHaveBeenCalled();
 
     const sync = mock<SyncService>();
     const yp = new OutreachSyncProcessor(sync);
@@ -984,18 +1026,21 @@ describe("outreach processors and schedules", () => {
     expect(await yp.process({ name: "other", data: {} } as never)).toBeUndefined();
     expect(sync.sync).toHaveBeenCalledWith("m1");
 
+    const draftsQueue = mock<Queue>();
     const sendQueue = mock<Queue>();
     const syncQueue = mock<Queue>();
-    await new OutreachSchedules(sendQueue, syncQueue, makeProvidersConfig()).onApplicationBootstrap();
-    expect(sendQueue.upsertJobScheduler).toHaveBeenCalledWith(
-      SEND_TICK_JOB,
-      { every: 60_000 },
-      expect.objectContaining({ name: SEND_TICK_JOB }),
-    );
-    expect(syncQueue.upsertJobScheduler).toHaveBeenCalledWith(
-      SYNC_TICK_JOB,
-      { every: 300_000 },
-      expect.objectContaining({ name: SYNC_TICK_JOB }),
-    );
+    await new OutreachSchedules(
+      draftsQueue,
+      sendQueue,
+      syncQueue,
+      makeProvidersConfig(),
+    ).onApplicationBootstrap();
+    const every = (q: MockProxy<Queue>, name: string) =>
+      (q.upsertJobScheduler.mock.calls.find((c) => c[0] === name)?.[1] as { every: number } | undefined)
+        ?.every;
+    expect(every(sendQueue, SEND_TICK_JOB)).toBe(60_000);
+    expect(every(sendQueue, SUMMARY_TICK_JOB)).toBe(900_000);
+    expect(every(syncQueue, SYNC_TICK_JOB)).toBe(300_000);
+    expect(every(draftsQueue, AUTOMATIC_TICK_JOB)).toBe(1_800_000);
   });
 });

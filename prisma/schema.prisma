@@ -928,6 +928,9 @@ model OutreachCampaign {
   abWinner        DraftVariant?  @map("ab_winner")
   /// Why the campaign was paused automatically (bounce rate, spam complaint), or null.
   pausedReason    String?        @map("paused_reason")
+  /// When and by whom automatic mode was switched on (Task 5.6); null in approval mode.
+  automaticSince  DateTime?      @map("automatic_since") @db.Timestamptz(3)
+  automaticBy     String?        @map("automatic_by")
   /// The last draft-generation job: status (queued, running, done, failed), result counts, error, timestamps.
   generation      Json?
   createdBy       String?        @map("created_by")
@@ -1018,6 +1021,8 @@ model OutreachMailbox {
   connectedAt           DateTime?     @map("connected_at") @db.Timestamptz(3)
   lastSentAt            DateTime?     @map("last_sent_at") @db.Timestamptz(3)
   lastSyncAt            DateTime?     @map("last_sync_at") @db.Timestamptz(3)
+  /// Local day (YYYY-MM-DD) of the last daily summary sent to this mailbox; claimed before sending, so once a day.
+  lastSummaryDay        String?       @map("last_summary_day")
   lastError             String?       @map("last_error")
   createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)

@@ -1,5 +1,13 @@
 import type { VariantStats } from "../domain/ab-test.js";
-import type { Campaign, CampaignInput, CampaignStatus, Generation, Variant } from "../domain/campaign.js";
+import type { OutcomeStats } from "../domain/automatic.js";
+import type {
+  Campaign,
+  CampaignInput,
+  CampaignStatus,
+  Generation,
+  OutreachMode,
+  Variant,
+} from "../domain/campaign.js";
 import type {
   Call,
   CallOutcome,
@@ -27,6 +35,9 @@ export abstract class OutreachRepository {
         abWinner: Variant | null;
         pausedReason: string | null;
         generation: Generation | null;
+        mode: OutreachMode;
+        automaticSince: Date | null;
+        automaticBy: string | null;
       }
     >,
   ): Promise<Campaign>;
@@ -76,6 +87,30 @@ export abstract class OutreachRepository {
   abstract markBounced(id: string, at: Date): Promise<boolean>;
   abstract markComplained(id: string, at: Date): Promise<void>;
   abstract sendStats(campaignId: string): Promise<{ sent: number; bounced: number }>;
+
+  // --- Automatic mode and summaries (Task 5.6)
+  /** Sent emails whose draft a person approved (not the system). */
+  abstract personApprovedSends(campaignId: string): Promise<number>;
+  abstract outcomeStats(campaignId: string): Promise<OutcomeStats>;
+  /** Puts unsent drafts the system approved back in the approval queue. Returns how many. */
+  abstract revertAutomaticApprovals(campaignId: string): Promise<number>;
+  abstract automaticCampaigns(): Promise<Campaign[]>;
+  /** Campaigns sending from this address, any status. */
+  abstract campaignsOfSender(senderEmail: string): Promise<Campaign[]>;
+  /** Per campaign and variant: what happened since `since` (sent, replied, unsubscribed, bounced). */
+  abstract dayStats(
+    campaignIds: string[],
+    since: Date,
+  ): Promise<
+    {
+      campaignId: string;
+      variant: Variant;
+      sent: number;
+      replied: number;
+      unsubscribed: number;
+      bounced: number;
+    }[]
+  >;
   abstract markUnsubscribed(id: string, at: Date): Promise<void>;
   abstract variantStats(campaignId: string): Promise<{ A: VariantStats; B: VariantStats }>;
 
@@ -126,4 +161,6 @@ export abstract class MailboxRepository {
     }>,
   ): Promise<Mailbox>;
   abstract tokenOf(id: string): Promise<string | null>;
+  /** Records that today's summary goes out; false when it already did (safe with several workers). */
+  abstract claimSummary(id: string, day: string): Promise<boolean>;
 }

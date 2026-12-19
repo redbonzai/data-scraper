@@ -9,6 +9,7 @@ import { LeadsService } from "@domains/leads";
 import { ProjectsService } from "@domains/projects";
 import { MailProviderError, type MailProvider } from "../adapters/mail-provider.port.js";
 import type { Campaign } from "../domain/campaign.js";
+import { AUTOMATIC_REVIEWER } from "../domain/automatic.js";
 import { checkEligibility } from "../domain/eligibility.js";
 import { buildMessage, domainOf, toGmailRaw } from "../domain/message.js";
 import { startOfLocalDay, windowOpen } from "../domain/schedule.js";
@@ -105,6 +106,12 @@ export class SendingService {
     if (!c) return "skipped";
     if (!this.enabled || c.status !== "active") {
       if (d.status === "sending") await this.repo.endSendAttempt(d.id, "approved", "Sending is paused");
+      return "deferred";
+    }
+    // A draft the system approved goes out only while its campaign is still automatic; otherwise it goes back to a person.
+    if (d.reviewedBy === AUTOMATIC_REVIEWER && c.mode !== "automatic") {
+      if (d.status === "sending") await this.repo.endSendAttempt(d.id, "approved", "Back in approval mode");
+      await this.repo.revertAutomaticApprovals(c.id);
       return "deferred";
     }
     const messageIdHeader = d.messageIdHeader ?? `${d.id}@${domainOf(c.senderEmail)}`;
@@ -223,13 +230,24 @@ export class SendingService {
   private async pause(campaignId: string, reason: string, actor: string | null): Promise<void> {
     const c = await this.repo.findCampaign(campaignId);
     if (!c || c.status === "paused") return;
-    await this.repo.updateCampaign(campaignId, { status: "paused", pausedReason: reason });
+    // A pause for bounces or a complaint also ends automatic mode: activating again never resumes it silently.
+    await this.repo.updateCampaign(campaignId, {
+      status: "paused",
+      pausedReason: reason,
+      mode: "approval",
+      automaticSince: null,
+      automaticBy: null,
+    });
+    const reverted = c.mode === "automatic" ? await this.repo.revertAutomaticApprovals(campaignId) : 0;
     await this.audit.record({
       actor,
       action: "outreach.campaign.auto_pause",
       entityType: "OutreachCampaign",
       entityId: campaignId,
-      after: { reason },
+      after: {
+        reason,
+        ...(c.mode === "automatic" ? { automaticEnded: true, draftsBackToQueue: reverted } : {}),
+      },
     });
   }
 

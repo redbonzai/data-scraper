@@ -143,6 +143,7 @@ export interface Mailbox {
   connectedAt: Date | null;
   lastSentAt: Date | null;
   lastSyncAt: Date | null;
+  lastSummaryDay: string | null;
   lastError: string | null;
   createdAt: Date;
   updatedAt: Date;

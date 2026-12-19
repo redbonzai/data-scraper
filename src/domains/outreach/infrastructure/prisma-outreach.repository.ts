@@ -2,7 +2,15 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@core/database";
 import { Prisma } from "@core/database/prisma-client";
 import type { VariantStats } from "../domain/ab-test.js";
-import type { Campaign, CampaignInput, CampaignStatus, Generation, Variant } from "../domain/campaign.js";
+import { AUTOMATIC_REVIEWER, type OutcomeStats } from "../domain/automatic.js";
+import type {
+  Campaign,
+  CampaignInput,
+  CampaignStatus,
+  Generation,
+  OutreachMode,
+  Variant,
+} from "../domain/campaign.js";
 import type { DraftJob } from "../domain/render.js";
 import type {
   Call,
@@ -77,6 +85,9 @@ export class PrismaOutreachRepository extends OutreachRepository {
         abWinner: Variant | null;
         pausedReason: string | null;
         generation: Generation | null;
+        mode: OutreachMode;
+        automaticSince: Date | null;
+        automaticBy: string | null;
       }
     >,
   ): Promise<Campaign> {
@@ -397,6 +408,116 @@ export class PrismaOutreachRepository extends OutreachRepository {
     });
   }
 
+  personApprovedSends(campaignId: string): Promise<number> {
+    return this.prisma.outreachDraft.count({
+      where: {
+        campaignId,
+        sentAt: { not: null },
+        reviewedBy: { not: null },
+        NOT: { reviewedBy: AUTOMATIC_REVIEWER },
+      },
+    });
+  }
+
+  async outcomeStats(campaignId: string): Promise<OutcomeStats> {
+    const base = { campaignId, sentAt: { not: null } };
+    const [sent, bounced, replied, unsubscribed] = await Promise.all([
+      this.prisma.outreachDraft.count({ where: base }),
+      this.prisma.outreachDraft.count({ where: { ...base, bouncedAt: { not: null } } }),
+      this.prisma.outreachDraft.count({ where: { ...base, repliedAt: { not: null } } }),
+      this.prisma.outreachDraft.count({ where: { ...base, unsubscribedAt: { not: null } } }),
+    ]);
+    return { sent, bounced, replied, unsubscribed };
+  }
+
+  async revertAutomaticApprovals(campaignId: string): Promise<number> {
+    const { count } = await this.prisma.outreachDraft.updateMany({
+      where: { campaignId, status: "approved", reviewedBy: AUTOMATIC_REVIEWER },
+      data: { status: "pending", reviewedBy: null, reviewedAt: null },
+    });
+    return count;
+  }
+
+  async automaticCampaigns(): Promise<Campaign[]> {
+    return (
+      await this.prisma.outreachCampaign.findMany({
+        where: { status: "active", mode: "automatic" },
+        take: 500,
+      })
+    ).map(toCampaign);
+  }
+
+  async campaignsOfSender(senderEmail: string): Promise<Campaign[]> {
+    return (
+      await this.prisma.outreachCampaign.findMany({
+        where: { senderEmail: { equals: senderEmail, mode: "insensitive" } },
+        take: 200,
+      })
+    ).map(toCampaign);
+  }
+
+  async dayStats(
+    campaignIds: string[],
+    since: Date,
+  ): Promise<
+    {
+      campaignId: string;
+      variant: Variant;
+      sent: number;
+      replied: number;
+      unsubscribed: number;
+      bounced: number;
+    }[]
+  > {
+    if (!campaignIds.length) return [];
+    const count = (field: "sentAt" | "repliedAt" | "unsubscribedAt" | "bouncedAt") =>
+      this.prisma.outreachDraft.groupBy({
+        by: ["campaignId", "variant"],
+        where: { campaignId: { in: campaignIds }, [field]: { gte: since } },
+        _count: { _all: true },
+      });
+    const [sent, replied, unsubscribed, bounced] = await Promise.all([
+      count("sentAt"),
+      count("repliedAt"),
+      count("unsubscribedAt"),
+      count("bouncedAt"),
+    ]);
+    const rows = new Map<
+      string,
+      {
+        campaignId: string;
+        variant: Variant;
+        sent: number;
+        replied: number;
+        unsubscribed: number;
+        bounced: number;
+      }
+    >();
+    const add = (
+      list: { campaignId: string; variant: Variant; _count: { _all: number } }[],
+      key: "sent" | "replied" | "unsubscribed" | "bounced",
+    ) => {
+      for (const r of list) {
+        const k = `${r.campaignId}|${r.variant}`;
+        const row = rows.get(k) ?? {
+          campaignId: r.campaignId,
+          variant: r.variant,
+          sent: 0,
+          replied: 0,
+          unsubscribed: 0,
+          bounced: 0,
+        };
+        row[key] = r._count._all;
+        rows.set(k, row);
+      }
+    };
+    add(sent, "sent");
+    add(replied, "replied");
+    add(unsubscribed, "unsubscribed");
+    add(bounced, "bounced");
+    return [...rows.values()];
+  }
+
   async sendStats(campaignId: string): Promise<{ sent: number; bounced: number }> {
     const [sent, bounced] = await Promise.all([
       this.prisma.outreachDraft.count({ where: { campaignId, sentAt: { not: null } } }),
@@ -495,6 +616,14 @@ export class PrismaMailboxRepository extends MailboxRepository {
     }>,
   ): Promise<Mailbox> {
     return toMailbox(await this.prisma.outreachMailbox.update({ where: { id }, data: d }));
+  }
+
+  async claimSummary(id: string, day: string): Promise<boolean> {
+    const { count } = await this.prisma.outreachMailbox.updateMany({
+      where: { id, OR: [{ lastSummaryDay: null }, { lastSummaryDay: { not: day } }] },
+      data: { lastSummaryDay: day },
+    });
+    return count === 1;
   }
 
   async tokenOf(id: string): Promise<string | null> {

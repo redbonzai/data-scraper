@@ -20,5 +20,6 @@ Each file records one significant design choice: the context, what was decided, 
 | [0014](./0014-directed-searches-read-named-sources.md) | Directed searches read only named sources, through a feed where one exists | Accepted |
 | [0015](./0015-hiring-contact-per-posting.md) | One hiring contact per fresh posting, found in a fixed order; Apollo paid only for verified work emails | Accepted |
 | [0016](./0016-gmail-sending-per-mailbox.md) | Outreach sent through each sender's own Gmail mailbox, paced by the worker, replies and bounces read back | Accepted |
+| [0017](./0017-automatic-mode.md) | Automatic mode earned by 25 human-approved sends, switched on by a super admin, off by anyone at once; daily summary to the sender | Accepted |
 
 New decisions: copy the format of an existing one, number sequentially, never edit an accepted decision record's decision (supersede it with a new decision record).

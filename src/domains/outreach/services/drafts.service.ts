@@ -8,6 +8,7 @@ import { JobPostingsService, type JobPostingView } from "@domains/jobs";
 import { LeadsService } from "@domains/leads";
 import { ProjectsService } from "@domains/projects";
 import { variantFor } from "../domain/ab-test.js";
+import { AUTOMATIC_REVIEWER } from "../domain/automatic.js";
 import type { Campaign } from "../domain/campaign.js";
 import { checkEligibility } from "../domain/eligibility.js";
 import { acceptParagraph, paragraphPrompt, talkingPoints } from "../domain/paragraph.js";
@@ -32,6 +33,8 @@ export interface GenerateResult {
   skipped: Record<string, number>;
   /** Variant B drafts that fell back to the plain template. */
   paragraphFallbacks: number;
+  /** Automatic mode: new drafts the system approved (they go out with the send tick). */
+  autoApproved: number;
 }
 
 interface Group {
@@ -100,7 +103,14 @@ export class DraftsService {
       this.repo.knownPhones(campaignId),
     ]);
     const policies = new Map<string, "full" | "generic_inboxes_only">();
-    const result: GenerateResult = { created: 0, calls: 0, skipped: {}, paragraphFallbacks: 0 };
+    const result: GenerateResult = {
+      created: 0,
+      calls: 0,
+      skipped: {},
+      paragraphFallbacks: 0,
+      autoApproved: 0,
+    };
+    const createdIds: string[] = [];
     const skip = (reason: string) => (result.skipped[reason] = (result.skipped[reason] ?? 0) + 1);
 
     for (const g of groups) {
@@ -148,8 +158,13 @@ export class DraftsService {
         continue;
       }
       result.created++;
+      createdIds.push(draft.id);
       if (draft.paragraphFallback) result.paragraphFallbacks++;
     }
+    // Automatic mode: the new drafts are approved by the system (re-checked against the do-not-contact list), so the
+    // send tick sends them inside the window and caps. Drafts already waiting for a person are left for the person.
+    if (campaign.mode === "automatic" && createdIds.length)
+      result.autoApproved = (await this.review(createdIds, "approve", AUTOMATIC_REVIEWER)).approved;
     await this.audit.record({
       actor,
       action: "outreach.drafts.generate",

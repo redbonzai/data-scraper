@@ -53,7 +53,8 @@ Every step that talks to the outside world runs in the **worker**, from a queue,
 | 5.1–5.3 | Directed searches (target sources), job postings from the last 7 days, hiring contact per posting (Apollo) | Done |
 | 5.4 | Outreach campaigns, approval queue, call list, A/B test, unsubscribe and media-kit links | Done |
 | 5.5 | Sending through each sender's Gmail, replies, bounces, auto-pause; security headers and spend caps | Done (go-live checklist in plan.md) |
-| 5.6–5.7 | Automatic mode, reporting and exports | Next |
+| 5.6 | Automatic mode (super admin, after 25 human-approved sends; off by anyone at once), daily summary email to each sender | Done |
+| 5.7 | Reporting, search and exports | Next |
 | 6–10 | Sales pipelines (kanban), imports, connectors to project websites, more enrichment | Planned |
 
 The full plan, with acceptance criteria for every task, is in [`docs/plan.md`](./docs/plan.md).
@@ -161,7 +162,7 @@ What each layer covers, and the rules for writing tests, are in [`docs/agent/sta
 | **Companies** | Browse companies with their contact points, locations and hiring signals; every value shows its evidence |
 | **Directed searches** | Turn target sources on or off, run them, and (super admins) record a terms decision for a restricted site |
 | **Job postings** | Fresh postings with their hiring contact; *Find hiring contacts* looks up any that are missing |
-| **Outreach** | Campaigns (with sent, replied, bounced and unsubscribed counts), the approval queue (approve, edit, reject, bulk approve; sent emails with replies and bounces), the call list, and A/B results |
+| **Outreach** | Campaigns (with sent, replied, bounced and unsubscribed counts), the approval queue (approve, edit, reject, bulk approve; sent emails with replies and bounces), the call list, A/B results, and the switch to automatic mode (super admin; any admin switches back) |
 | **Settings** | Access rules, projects (with **Reload**), providers (which are on, which keys are set, Apollo credits), do-not-contact list, **Mailboxes** (connect, test, disconnect each sender), audit log |
 
 Step-by-step walkthroughs for every feature are in [`docs/demo/`](./docs/demo/).
@@ -177,8 +178,8 @@ The worker runs these queues (in Redis, prefixed by `QUEUE_PREFIX`). Each job re
 | `directed-searches` | One target source per job, at most `max_pages_per_directed_run` pages |
 | `hiring-contacts` | One posting's hiring-contact lookup (Apollo calls are cached and capped per month) |
 | `extraction-backfill` | Re-reads stored pages |
-| `outreach-drafts` | Creates a campaign's drafts and call list (one job per request) |
-| `outreach-send` | A tick every minute picks what may be sent now; one job per draft sends it through Gmail |
+| `outreach-drafts` | Creates a campaign's drafts and call list (one job per request); every 30 minutes, one job per campaign in automatic mode |
+| `outreach-send` | A tick every minute picks what may be sent now; one job per draft sends it through Gmail; a tick every 15 minutes sends each sender's daily summary once, after 17:00 |
 | `outreach-sync` | A tick every few minutes; one job per mailbox reads replies and bounces |
 | `domain-events` | Hands work from one context to the next (filled from the outbox table) |
 
@@ -427,7 +428,7 @@ One-time setup, every secret and the branch rules are in [`docs/ci-cd.md`](./doc
 - **Input:** every request body and query is validated; every config file is validated; errors never show internals.
 - **Collection:** robots.txt always, one request at a time per site, a named bot, no logins, no CAPTCHAs, no LinkedIn pages; restricted sites are never read until cleared.
 - **People's data:** EU/UK personal data kept out; a do-not-contact list checked before drafting, approving and sending; one-click unsubscribe; every value keeps its source.
-- **Outreach:** one-to-one, approved by a person, with sender, postal address, reason and one-click unsubscribe in every email (Decision 0013); sent from each sender's own mailbox with only send and read-only access, tokens encrypted (Decision 0016). Opted-in lists only in Mailchimp (Decision 0007).
+- **Outreach:** one-to-one, approved by a person (or, for a campaign a super admin switched to automatic after 25 human-approved sends, by the system under the same rules — Decision 0017), with sender, postal address, reason and one-click unsubscribe in every email (Decision 0013); sent from each sender's own mailbox with only send and read-only access, tokens encrypted (Decision 0016). Opted-in lists only in Mailchimp (Decision 0007).
 - **Headers:** the API and the admin app send a Content-Security-Policy, frame denial, `nosniff`, a strict referrer policy and HSTS.
 
 The full rules are in [`CLAUDE.md`](./CLAUDE.md) and [`docs/agent/standards/common/security.md`](./docs/agent/standards/common/security.md). Report a security problem privately to the owner, not in a public issue.
