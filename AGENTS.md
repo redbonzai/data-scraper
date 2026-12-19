@@ -48,7 +48,7 @@ What work needs to be done?
 │     → Agent 4: CI Monitor (read the log, fix the cause, never skip or weaken a check)
 
 └── Review / PR
-      → Agent 5: Review (STOP conditions in CLAUDE.md + the Definition of Done below)
+      → Agent 5: Review (STOP conditions in CLAUDE.md + the Definition of Done below + the Review checklist)
 ```
 
 ---
@@ -121,9 +121,30 @@ A change is done only when every box applies or is explicitly marked "not applic
 - [ ] Controls labelled and keyboard-operable; tests find them by role and label
 - [ ] Words match the ubiquitous language in `domain-design.md`
 
+### Design ([SOLID](./docs/agent/standards/common/solid.md) · [modules](./docs/agent/standards/common/modules.md))
+
+- [ ] Each new or changed file has one reason to change, owned by one context; it is not another `project-config.schema.ts`
+- [ ] New providers, adapters, stages or channels are added by adding a file, not by editing a closed `type` switch or union
+- [ ] Domain and services depend on ports (tokens); Prisma, HTTP clients, BullMQ and SDKs stay in `infrastructure/` or `adapters/`
+- [ ] Cross-context imports go through `@domains/<context>`; no new `forwardRef()`; feature modules are not `@Global()`
+- [ ] Controllers and processors stay thin: validate, call one service method, map the result
+- [ ] A file over 250 lines, a class over 7 public methods, or a constructor over 5 injected deps is called out in the PR with why it still has one job
+
 ### Docs
 
 - [ ] OpenAPI, config README, plan status, CHANGELOG, demo; README when setup, operation or onboarding changed
+
+## Review checklist (Agent 5)
+
+In addition to the STOP conditions in `CLAUDE.md` and the Definition of Done above, Review checks:
+
+- [ ] No new cross-context deep import, `forwardRef()`, or closed provider `type` switch
+- [ ] No new god file: one exported concept per file; project config fragments stay owned by their context
+- [ ] Policy (region, eligibility, robots, CAN-SPAM) lives in the context that owns it, as a named tested rule
+- [ ] Ports stay small; adapters honor the same empty-result, error and timeout contract
+- [ ] NestJS wiring: tokens + `useClass`/`useFactory`, thin controllers, processors in the owning context's worker module
+- [ ] Line-count and constructor flags have evidence of harm, or a PR note when a large file is still cohesive
+- [ ] Findings that contradict an accepted architecture decision say so and propose a superseding decision
 
 ## Hand-off Format
 

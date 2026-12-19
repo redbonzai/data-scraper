@@ -118,3 +118,32 @@ See [`common/typescript.md`](./typescript.md) for the full import rules table.
 
 ❌ Controller accepts `@Body() body: any` or a class with no `class-validator` decorators.
 ✅ All DTOs have `class-validator` decorators; `ValidationPipe` rejects invalid input at the HTTP layer.
+
+## Central config god-schema
+
+Canonical example: `src/domains/projects/domain/project-config.schema.ts`. Ask of every file: **"Is this another `project-config.schema.ts`?"** Full SOLID treatment: [`solid.md`](./solid.md).
+
+❌ One file owns the config of several bounded contexts: pipelines, search profiles (discovery), target sources and job adapters (discovery), hiring contacts (jobs), outreach senders and CAN-SPAM address (outreach), regions (compliance), relevance (extraction), exports (data-exchange). It changes in every phase, for every team.
+
+What is wrong with the current file:
+
+| # | Problem | Principle broken |
+| --- | --- | --- |
+| 1 | One file owns the config of seven bounded contexts. | SRP, context ownership (DDD) |
+| 2 | Adding a job adapter means editing the `projects` domain. `jobAdapterSchema` is a closed discriminated union. | Open/Closed |
+| 3 | The EU/UK `generic_inboxes_only` rule (Decision [0006](../../../architecture-decisions/0006-region-policy-eu-uk.md)) lives in a Zod `refine` in `projects`, while `compliance` already owns `decidePolicy`. | SRP, DDD (policy belongs in its context) |
+| 4 | `isTimeZone()` is defined at the top, then re-implemented inline for `outreach.timezone`. Field-level `.default()` is restated by a whole-object `.default({...})`. | DRY, single source of truth |
+| 5 | Shared primitives `envName`, `domain`, `httpUrl`, `board` are private to this file. `src/core/validation` currently exports only the ValidationPipe. | Reuse, cohesion |
+| 6 | `discovery` imports `jobAdapterSchema` from `projects` to parse its own stored adapter JSON. | Dependency Inversion, module boundaries |
+| 7 | The eight hiring titles are product data inside a schema default. | SRP, configuration over code |
+| 8 | Comments cite plan tasks ("Task 5.3", "Task 5.4") instead of explaining the code. | Maintainability |
+
+✅ Target shape (describe it in findings; do not copy a half-split as a new pattern):
+
+- Each context owns `src/domains/<context>/config/<context>.config.schema.ts` and exports it through its `index.ts`.
+- `projects` **composes** the fragments into the project config. It does not define them.
+- Job adapters register `{ type, schema, factory }` in a discovery-owned registry, so a new adapter is one new file.
+- Policy checks (EU/UK) run in `compliance` as a named, tested rule, called after parsing.
+- Primitives live in `src/core/validation`.
+
+A project still onboards through one YAML file. Composition keeps that operator experience; ownership of each fragment stays with the context that enforces it.

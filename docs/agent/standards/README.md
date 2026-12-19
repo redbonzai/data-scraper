@@ -3,14 +3,15 @@
 | Area | Document |
 | ---- | -------- |
 | Core vs domains | [common/architecture.md](./common/architecture.md) |
-| Modules, barrels, repositories | [common/modules.md](./common/modules.md) |
+| Modules, barrels, repositories, NestJS module design | [common/modules.md](./common/modules.md) |
+| SOLID and Single Responsibility | [common/solid.md](./common/solid.md) |
 | Canonical types | [common/canonical-types.md](./common/canonical-types.md) |
 | TypeScript and imports | [common/typescript.md](./common/typescript.md) |
 | Naming | [common/naming.md](./common/naming.md) |
 | Security | [common/security.md](./common/security.md) |
-| Scalability | [common/scalability.md](./common/scalability.md) |
+| Scalability (queues, queries, provider quotas, load numbers) | [common/scalability.md](./common/scalability.md) |
 | Usability and accessibility | [common/usability.md](./common/usability.md) |
-| Anti-patterns | [common/anti-patterns.md](./common/anti-patterns.md) |
+| Anti-patterns (including Central config god-schema) | [common/anti-patterns.md](./common/anti-patterns.md) |
 | Unit tests | [testing/unit.md](./testing/unit.md) |
 | Integration tests | [testing/integration.md](./testing/integration.md) |
 | E2E tests | [testing/e2e.md](./testing/e2e.md) |
