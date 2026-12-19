@@ -4,6 +4,8 @@ export {
   type PageFetchedPayload,
   SITE_BLOCKED,
   type SiteBlockedPayload,
+  SITE_CRAWLED,
+  type SiteCrawledPayload,
 } from "./events/crawling.events.js";
 export { SitesService, type PageView } from "./services/sites.service.js";
 export type { PageRecord, Site } from "./domain/site.js";

@@ -8,7 +8,7 @@ import type { PageRenderer } from "../adapters/page-renderer.js";
 import { CRAWLING_CLOCK, PAGE_RENDERER, SITE_REPOSITORY } from "../crawling.tokens.js";
 import { KEY_PATHS, needsRendering, parseHtml, selectPages, type PageType } from "../domain/pages.js";
 import { pageStorageKey, type Site } from "../domain/site.js";
-import { pageFetched, siteBlocked } from "../events/crawling.events.js";
+import { pageFetched, siteBlocked, siteCrawled } from "../events/crawling.events.js";
 import { SiteRepository } from "../repositories/site.repository.js";
 
 /** A failure worth retrying later with backoff (rate limiting, server overload, timeouts). */
@@ -111,7 +111,16 @@ export class CrawlerService {
       }
       await this.store(site, page, t.type);
     }
-    await this.sites.markDone(siteId, this.now(), skipped.length ? `Skipped ${skipped.join("; ")}` : null);
+    const at = this.now();
+    await this.tx.run(async (tx) => {
+      const pagesFetched = await this.sites.markDone(
+        siteId,
+        at,
+        skipped.length ? `Skipped ${skipped.join("; ")}` : null,
+        tx,
+      );
+      await this.outbox.record(tx, siteCrawled({ siteId, domain: site.domain, pagesFetched }, at));
+    });
   }
 
   /** Final failure after retries (or an unexpected error): the site keeps the message for the admin. */

@@ -1,5 +1,6 @@
 import type { ConfigService } from "@nestjs/config";
 import type { Env, ProvidersConfigService } from "@core/config";
+import { ConflictError, ValidationError } from "@core/error";
 import { ApolloContactFinder } from "@domains/enrichment/adapters/apollo.adapter";
 import { EnrichmentError } from "@domains/enrichment/adapters/contact-finder.port";
 import { FakeContactFinder } from "@domains/enrichment/adapters/fake-contact-finder";
@@ -475,5 +476,157 @@ describe("EnrichmentService", () => {
   it("serves usage over HTTP", async () => {
     const svc = { usage: jest.fn().mockResolvedValue("usage") };
     await expect(new EnrichmentController(svc as never).usage()).resolves.toBe("usage");
+  });
+});
+
+describe("Apollo company jobs (Decision 0018: confirmed spends only)", () => {
+  const providers = (creditsPerMonth = 10, enabled = true) =>
+    ({
+      config: {
+        enrichment: {
+          providers: {
+            apollo: { enabled, api_key_env: "APOLLO_API_KEY", credits_per_month: creditsPerMonth },
+          },
+          hiring_contacts: { provider: "apollo", cache_days: 30, max_reveals_per_posting: 2 },
+          credit_prices: {
+            email_reveal: 1,
+            phone_reveal: 8,
+            organization_lookup: 1,
+            organization_jobs_page: 1,
+          },
+        },
+      },
+      secret: () => "k",
+    }) as unknown as ProvidersConfigService;
+  const env = (fake: boolean) => ({ get: () => fake }) as unknown as ConfigService<Env, true>;
+  let now = new Date("2026-12-18T12:00:00Z");
+  const clock = () => now;
+  /** Apollo over HTTP: the company (or none) and its job list. */
+  const apollo = (org: object | null, jobs: object[] = []) => {
+    const calls: { path: string; method: string; query: string }[] = [];
+    const fetchFn = async (url: string, init?: RequestInit) => {
+      const u = new URL(url);
+      calls.push({ path: u.pathname, method: init?.method ?? "GET", query: u.search });
+      if (u.pathname.endsWith("/organizations/enrich"))
+        return new Response(JSON.stringify({ organization: org }));
+      return new Response(JSON.stringify({ organization_job_postings: jobs }));
+    };
+    return { calls, fetchFn };
+  };
+  const job = {
+    id: "j1",
+    title: " Warehouse Lead ",
+    url: "https://www.linkedin.com/jobs/view/1",
+    city: "Austin",
+    state: "Texas",
+    country: "United States",
+    posted_at: "2026-12-15T00:00:00.000+00:00",
+  };
+
+  it("estimates 2 credits for a new company, then nothing for the rest of the day, and 1 a day after", async () => {
+    const { repo, rows } = memoryLookups();
+    const http = apollo({ id: "org-1", name: "Acme" }, [job]);
+    const svc = new EnrichmentService(repo, providers(), env(false), http.fetchFn, clock);
+    expect(await svc.companyJobsEstimate("ACME.com")).toEqual({
+      credits: 2,
+      creditsPerMonth: 10,
+      usedThisMonth: 0,
+      remaining: 10,
+      available: true,
+      reason: null,
+      usingFake: false,
+    });
+    const r = await svc.companyJobs("acme.com", 2);
+    expect(r).toMatchObject({ organization: { id: "org-1", name: "Acme" }, credits: 2 });
+    expect(r.jobs).toEqual([
+      {
+        id: "j1",
+        title: "Warehouse Lead",
+        url: "https://www.linkedin.com/jobs/view/1",
+        city: "Austin",
+        state: "Texas",
+        country: "United States",
+        postedAt: "2026-12-15T00:00:00.000+00:00",
+      },
+    ]);
+    expect(http.calls.map((c) => [c.method, c.path])).toEqual([
+      ["GET", "/api/v1/organizations/enrich"],
+      ["GET", "/api/v1/organizations/org-1/job_postings"],
+    ]);
+    expect(http.calls[0].query).toBe("?domain=acme.com");
+    expect(rows.map((x) => [x.kind, x.key, x.credits])).toEqual([
+      ["organization", "acme.com", 1],
+      ["organization_jobs", "org-1", 1],
+    ]);
+    expect((await svc.companyJobsEstimate("acme.com")).credits).toBe(0);
+    expect((await svc.companyJobs("acme.com", 0)).credits).toBe(0);
+    expect(http.calls).toHaveLength(2);
+    now = new Date("2026-12-19T13:00:00Z");
+    expect((await svc.companyJobsEstimate("acme.com")).credits).toBe(1);
+    now = new Date("2026-12-18T12:00:00Z");
+  });
+
+  it("refuses a spend that wasn't confirmed at the current price, or that would pass the monthly cap", async () => {
+    const { repo } = memoryLookups();
+    const http = apollo({ id: "org-1", name: "Acme" }, [job]);
+    const svc = new EnrichmentService(repo, providers(1), env(false), http.fetchFn, clock);
+    await expect(svc.companyJobs("acme.com", 1)).rejects.toThrow(ValidationError);
+    expect(await svc.companyJobsEstimate("acme.com")).toMatchObject({
+      credits: 2,
+      available: false,
+      reason: "Monthly Apollo credit cap reached (0 of 1 used)",
+    });
+    const roomy = new EnrichmentService(repo, providers(10), env(false), http.fetchFn, clock);
+    await expect(roomy.companyJobs("acme.com", 1)).rejects.toThrow(
+      new ConflictError("This now costs 2 Apollo credits; confirm again"),
+    );
+    expect(http.calls).toHaveLength(0);
+  });
+
+  it("pays once to learn Apollo doesn't know a company, then says so for free", async () => {
+    const { repo } = memoryLookups();
+    const http = apollo(null);
+    const svc = new EnrichmentService(repo, providers(), env(false), http.fetchFn, clock);
+    expect(await svc.companyJobs("nobody.com", 2)).toEqual({ organization: null, jobs: [], credits: 0 });
+    expect(await svc.companyJobsEstimate("nobody.com")).toMatchObject({
+      credits: 0,
+      available: false,
+      reason: "Apollo doesn't know nobody.com",
+    });
+    expect(http.calls).toHaveLength(1);
+  });
+
+  it("explains when Apollo can't be used, and turns Apollo's errors into a message for the admin", async () => {
+    const { repo } = memoryLookups();
+    const off = new EnrichmentService(repo, providers(10, false), env(false), apollo(null).fetchFn, clock);
+    expect(await off.companyJobsEstimate("acme.com")).toMatchObject({
+      available: false,
+      reason: "apollo is turned off in providers.yaml",
+    });
+    const denied = new EnrichmentService(
+      repo,
+      providers(),
+      env(false),
+      async () => new Response("", { status: 403 }),
+      clock,
+    );
+    await expect(denied.companyJobs("acme.com", 2)).rejects.toThrow(
+      "Apollo: Apollo refused this request: the API key or plan does not include this endpoint",
+    );
+  });
+
+  it("uses the fake provider in tests: warehouse jobs, no credits spent at Apollo", async () => {
+    const { repo } = memoryLookups();
+    const svc = new EnrichmentService(repo, providers(0), env(true), apollo(null).fetchFn, clock);
+    const est = await svc.companyJobsEstimate("acme.com");
+    expect(est).toMatchObject({ credits: 2, available: true, usingFake: true });
+    const r = await svc.companyJobs("acme.com", 2);
+    expect(r.jobs.map((j) => j.title)).toEqual([
+      "Warehouse Associate",
+      "Forklift Operator",
+      "Software Engineer",
+    ]);
+    expect((await svc.companyJobs("nojobs.test", 2)).jobs).toEqual([]);
+    expect((await svc.companyJobs("x.nobody", 2)).organization).toBeNull();
   });
 });

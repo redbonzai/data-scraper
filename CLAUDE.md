@@ -154,6 +154,8 @@ Full design: [`docs/agent/analysis/domain-design.md`](./docs/agent/analysis/doma
 - Every email carries the footer the template cannot remove: sender, postal address, reason, one-click unsubscribe. An unsubscribe takes effect before the next draft.
 - LLM-written text is untrusted: it is checked (`acceptParagraph`) and falls back to the template; it may only state facts from the posting and the campaign's sales copy.
 - A person places every phone call. Nothing dials automatically.
+- Every Apollo spend an admin starts goes through a free estimate and a confirmed amount (`EnrichmentService.companyJobsEstimate` / `companyJobs`): the server refuses a confirmation that differs from the current estimate (409) or would pass `credits_per_month`, records each call's credits in `enrichment_lookups`, and the action is audited. New paid actions follow the same pattern; prices live in `enrichment.credit_prices`, never in code (Decision 0018).
+- Company jobs are read only through `PoliteFetchService` (robots.txt, pacing) or a job board's published listing API; a recognised board without one is named as unsupported, never scraped.
 
 ---
 

@@ -459,6 +459,52 @@
                   "board"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "ashby"
+                  },
+                  "board": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "board"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "workday"
+                  },
+                  "host": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+\\.wd\\d+\\.myworkdayjobs\\.com$"
+                  },
+                  "tenant": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,100}$"
+                  },
+                  "site": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,100}$"
+                  }
+                },
+                "required": [
+                  "type",
+                  "host",
+                  "tenant",
+                  "site"
+                ],
+                "additionalProperties": false
               }
             ]
           },

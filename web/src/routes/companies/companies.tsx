@@ -26,15 +26,31 @@ export function CompaniesPage() {
     queryKey: ["companies", q, segment, hasEmail, hasPhone, hiring, sort, page],
     queryFn: () =>
       api<Paginated<CompanySummary>>("GET", "/v1/companies", {
-        query: { q: q || undefined, segment: segment || undefined, hasEmail: hasEmail || undefined, hasPhone: hasPhone || undefined, hiring: hiring || undefined, sort, page, pageSize: 50 },
+        query: {
+          q: q || undefined,
+          segment: segment || undefined,
+          hasEmail: hasEmail || undefined,
+          hasPhone: hasPhone || undefined,
+          hiring: hiring || undefined,
+          sort,
+          page,
+          pageSize: 50,
+        },
       }),
   });
-  const on = <T,>(fn: (v: T) => void) => (v: T) => {
-    fn(v);
-    setPage(1);
-  };
+  const on =
+    <T,>(fn: (v: T) => void) =>
+    (v: T) => {
+      fn(v);
+      setPage(1);
+    };
   const flag = (label: string, value: Flag, set: (v: Flag) => void) => (
-    <select aria-label={label} value={value} onChange={(e) => on(set)(e.target.value as Flag)} className={select}>
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => on(set)(e.target.value as Flag)}
+      className={select}
+    >
       <option value="">{label}: any</option>
       <option value="true">{label}: yes</option>
       <option value="false">{label}: no</option>
@@ -45,13 +61,27 @@ export function CompaniesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Companies</h1>
-        <p className="text-sm text-slate-500">Built from crawled sites. Contact details follow the region policy: outside enabled regions only generic inboxes are kept.</p>
+        <p className="text-sm text-slate-500">
+          Built from crawled sites. Contact details follow the region policy: outside enabled regions only
+          generic inboxes are kept.
+        </p>
       </div>
       <Card>
         <CardContent className="space-y-3 py-4">
           <div className="flex flex-wrap gap-3">
-            <input aria-label="Search companies" placeholder="Name, domain, email or phone" value={q} onChange={(e) => on(setQ)(e.target.value)} className="h-9 w-72 rounded-md border border-slate-300 px-2 text-sm" />
-            <select aria-label="Segment" value={segment} onChange={(e) => on(setSegment)(e.target.value)} className={select}>
+            <input
+              aria-label="Search companies"
+              placeholder="Name, domain, email or phone"
+              value={q}
+              onChange={(e) => on(setQ)(e.target.value)}
+              className="h-9 w-72 rounded-md border border-slate-300 px-2 text-sm"
+            />
+            <select
+              aria-label="Segment"
+              value={segment}
+              onChange={(e) => on(setSegment)(e.target.value)}
+              className={select}
+            >
               <option value="">Any segment</option>
               {Object.entries(SEGMENT_LABELS).map(([v, l]) => (
                 <option key={v} value={v}>
@@ -62,7 +92,12 @@ export function CompaniesPage() {
             {flag("Email", hasEmail, setHasEmail)}
             {flag("Phone", hasPhone, setHasPhone)}
             {flag("Hiring", hiring, setHiring)}
-            <select aria-label="Sort" value={sort} onChange={(e) => on(setSort)(e.target.value)} className={select}>
+            <select
+              aria-label="Sort"
+              value={sort}
+              onChange={(e) => on(setSort)(e.target.value)}
+              className={select}
+            >
               <option value="-firstFoundAt">Newest first</option>
               <option value="firstFoundAt">Oldest first</option>
               <option value="name">Name</option>
@@ -73,7 +108,9 @@ export function CompaniesPage() {
           ) : companies.isError ? (
             <ErrorState error={companies.error} onRetry={() => void companies.refetch()} />
           ) : companies.data.data.length === 0 ? (
-            <EmptyState title="No companies yet">Companies appear once crawled pages have been read. Run a search, or re-extract a site.</EmptyState>
+            <EmptyState title="No companies yet">
+              Companies appear once crawled pages have been read. Run a search, or re-extract a site.
+            </EmptyState>
           ) : (
             <>
               <Table>
@@ -90,7 +127,11 @@ export function CompaniesPage() {
                   {companies.data.data.map((c) => (
                     <tr key={c.id}>
                       <Td>
-                        <Link to="/companies/$id" params={{ id: c.id }} className="font-medium text-brand-700 hover:underline">
+                        <Link
+                          to="/companies/$id"
+                          params={{ id: c.id }}
+                          className="font-medium text-brand-700 hover:underline"
+                        >
                           {c.name}
                         </Link>
                         <p className="text-xs text-slate-500">{c.domain}</p>
@@ -99,16 +140,29 @@ export function CompaniesPage() {
                       <Td>
                         {[c.city, c.country].filter(Boolean).join(", ") || "—"}
                         {c.personalData === "generic_inboxes_only" ? (
-                          <Badge tone="warn" className="ml-2" title="Only generic inboxes are kept for this company">
+                          <Badge
+                            tone="warn"
+                            className="ml-2"
+                            title="Only generic inboxes are kept for this company"
+                          >
                             generic only
                           </Badge>
                         ) : null}
                       </Td>
                       <Td>
                         <span className="flex gap-2 text-slate-600">
-                          <Mail aria-label={c.hasEmail ? "Has email" : "No email"} className={c.hasEmail ? "h-4 w-4" : "h-4 w-4 opacity-20"} />
-                          <Phone aria-label={c.hasPhone ? "Has phone" : "No phone"} className={c.hasPhone ? "h-4 w-4" : "h-4 w-4 opacity-20"} />
-                          <Briefcase aria-label={c.hiring ? "Has open roles" : "No hiring signals"} className={c.hiring ? "h-4 w-4" : "h-4 w-4 opacity-20"} />
+                          <Mail
+                            aria-label={c.hasEmail ? "Has email" : "No email"}
+                            className={c.hasEmail ? "h-4 w-4" : "h-4 w-4 opacity-20"}
+                          />
+                          <Phone
+                            aria-label={c.hasPhone ? "Has phone" : "No phone"}
+                            className={c.hasPhone ? "h-4 w-4" : "h-4 w-4 opacity-20"}
+                          />
+                          <Briefcase
+                            aria-label={c.hiring ? "Has open roles" : "No hiring signals"}
+                            className={c.hiring ? "h-4 w-4" : "h-4 w-4 opacity-20"}
+                          />
                         </span>
                       </Td>
                       <Td className="whitespace-nowrap">{formatDateTime(c.firstFoundAt)}</Td>

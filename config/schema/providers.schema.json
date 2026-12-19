@@ -214,6 +214,44 @@
             "max_reveals_per_posting"
           ],
           "additionalProperties": false
+        },
+        "credit_prices": {
+          "default": {
+            "email_reveal": 1,
+            "phone_reveal": 8,
+            "organization_lookup": 1,
+            "organization_jobs_page": 1
+          },
+          "type": "object",
+          "properties": {
+            "email_reveal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "phone_reveal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "organization_lookup": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "organization_jobs_page": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "email_reveal",
+            "phone_reveal",
+            "organization_lookup",
+            "organization_jobs_page"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -548,6 +586,42 @@
           "type": "integer",
           "minimum": 1000,
           "maximum": 9007199254740991
+        },
+        "company_jobs": {
+          "default": {
+            "enabled": true,
+            "max_job_pages": 25,
+            "max_board_requests": 10,
+            "concurrency": 2
+          },
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_job_pages": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 200
+            },
+            "max_board_requests": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "concurrency": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": [
+            "enabled",
+            "max_job_pages",
+            "max_board_requests",
+            "concurrency"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

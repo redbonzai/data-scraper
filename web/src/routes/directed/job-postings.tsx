@@ -17,7 +17,16 @@ const control = "h-9 rounded-md border border-slate-300 bg-white px-2 text-sm";
 
 export function JobPostingsPage({ source }: { source?: string }) {
   const { projects, slug } = useProjectPicker();
-  const [f, setF] = useState({ freshness: "fresh", sourceId: source ?? "", company: "", location: "", q: "", hasContact: "", hiringContact: "" });
+  const [f, setF] = useState({
+    freshness: "fresh",
+    origin: "",
+    sourceId: source ?? "",
+    company: "",
+    location: "",
+    q: "",
+    hasContact: "",
+    hiringContact: "",
+  });
   const [page, setPage] = useState(1);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     setF((s) => ({ ...s, [k]: e.target.value }));
@@ -31,14 +40,21 @@ export function JobPostingsPage({ source }: { source?: string }) {
   const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim() !== ""));
   const jobs = useQuery({
     queryKey: ["job-postings", slug, query, page],
-    queryFn: () => api<Paginated<JobPosting>>("GET", "/v1/job-postings", { query: { projectSlug: slug!, ...query, page, pageSize: 50 } }),
+    queryFn: () =>
+      api<Paginated<JobPosting>>("GET", "/v1/job-postings", {
+        query: { projectSlug: slug!, ...query, page, pageSize: 50 },
+      }),
     enabled: !!slug,
     placeholderData: (prev) => prev,
   });
   const qc = useQueryClient();
-  const usage = useQuery({ queryKey: ["enrichment-usage"], queryFn: () => api<EnrichmentUsage>("GET", "/v1/enrichment/usage") });
+  const usage = useQuery({
+    queryKey: ["enrichment-usage"],
+    queryFn: () => api<EnrichmentUsage>("GET", "/v1/enrichment/usage"),
+  });
   const findAll = useMutation({
-    mutationFn: () => api<{ queued: number }>("POST", "/v1/job-postings/hiring-contacts", { body: { projectSlug: slug } }),
+    mutationFn: () =>
+      api<{ queued: number }>("POST", "/v1/job-postings/hiring-contacts", { body: { projectSlug: slug } }),
     onSuccess: () => {
       // The worker fills them in over the next minutes.
       setTimeout(() => {
@@ -47,6 +63,10 @@ export function JobPostingsPage({ source }: { source?: string }) {
       }, 5000);
     },
   });
+  const readAll = useMutation({
+    mutationFn: () =>
+      api<{ queued: number }>("POST", "/v1/company-jobs/read-all", { body: { projectSlug: slug } }),
+  });
   if (projects.isError) return <ErrorState error={projects.error} onRetry={() => void projects.refetch()} />;
   return (
     <div className="space-y-4">
@@ -54,13 +74,24 @@ export function JobPostingsPage({ source }: { source?: string }) {
         <div>
           <h1 className="text-2xl font-semibold">Job postings</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Warehouse jobs found by directed searches. "Last 7 days" counts today. Jobs without a posted date are listed separately and never used for outreach.
+            Warehouse jobs from directed searches and from the companies general searches found (their sites,
+            job boards and, when you ask, Apollo). "Last 7 days" counts today. Jobs without a posted date are
+            listed separately and never used for outreach.
           </p>
         </div>
         <div className="text-right">
-          <Button onClick={() => findAll.mutate()} disabled={!slug || findAll.isPending}>
-            Find hiring contacts
-          </Button>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => readAll.mutate()}
+              disabled={!slug || readAll.isPending}
+            >
+              Read all companies' jobs
+            </Button>
+            <Button onClick={() => findAll.mutate()} disabled={!slug || findAll.isPending}>
+              Find hiring contacts
+            </Button>
+          </div>
           {usage.data ? (
             <p className="mt-1 text-xs text-slate-500">
               {usage.data.usingFake
@@ -79,6 +110,13 @@ export function JobPostingsPage({ source }: { source?: string }) {
             : "Every fresh posting has already been looked up."}
         </p>
       ) : null}
+      {readAll.isSuccess ? (
+        <p role="status" className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">
+          {readAll.data.queued
+            ? `Reading the jobs of ${readAll.data.queued} crawled compan${readAll.data.queued === 1 ? "y" : "ies"}. They appear here as each site is read.`
+            : "No crawled companies to read yet (or reading company jobs is switched off)."}
+        </p>
+      ) : null}
       {findAll.isError ? (
         <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
           {findAll.error instanceof ApiError ? findAll.error.message : "Couldn't start the lookup."}
@@ -93,6 +131,13 @@ export function JobPostingsPage({ source }: { source?: string }) {
               <option value="stale">Older</option>
               <option value="all">All</option>
             </select>
+            <select aria-label="Found on" value={f.origin} onChange={set("origin")} className={control}>
+              <option value="">Found anywhere</option>
+              <option value="directed">Directed searches</option>
+              <option value="company_site">Company sites</option>
+              <option value="job_board">Job boards</option>
+              <option value="apollo">Apollo</option>
+            </select>
             <select aria-label="Site" value={f.sourceId} onChange={set("sourceId")} className={control}>
               <option value="">All sites</option>
               {sources.data?.map((s) => (
@@ -101,27 +146,57 @@ export function JobPostingsPage({ source }: { source?: string }) {
                 </option>
               ))}
             </select>
-            <select aria-label="Hiring contact" value={f.hiringContact} onChange={set("hiringContact")} className={control}>
+            <select
+              aria-label="Hiring contact"
+              value={f.hiringContact}
+              onChange={set("hiringContact")}
+              className={control}
+            >
               <option value="">Any hiring contact</option>
               <option value="found">Contact found</option>
               <option value="none">None found</option>
               <option value="pending">Not looked up yet</option>
             </select>
-            <select aria-label="Contact" value={f.hasContact} onChange={set("hasContact")} className={control}>
+            <select
+              aria-label="Contact"
+              value={f.hasContact}
+              onChange={set("hasContact")}
+              className={control}
+            >
               <option value="">Posting contact: any</option>
               <option value="true">Posting names a contact</option>
               <option value="false">Posting names no one</option>
             </select>
-            <input aria-label="Search title" placeholder="Title or text" value={f.q} onChange={set("q")} className={control} />
-            <input aria-label="Company" placeholder="Company" value={f.company} onChange={set("company")} className={control} />
-            <input aria-label="Location" placeholder="City or state (TX)" value={f.location} onChange={set("location")} className={control} />
+            <input
+              aria-label="Search title"
+              placeholder="Title or text"
+              value={f.q}
+              onChange={set("q")}
+              className={control}
+            />
+            <input
+              aria-label="Company"
+              placeholder="Company"
+              value={f.company}
+              onChange={set("company")}
+              className={control}
+            />
+            <input
+              aria-label="Location"
+              placeholder="City or state (TX)"
+              value={f.location}
+              onChange={set("location")}
+              className={control}
+            />
           </div>
           {jobs.isError ? (
             <ErrorState error={jobs.error} onRetry={() => void jobs.refetch()} />
           ) : jobs.isPending ? (
             <LoadingState />
           ) : jobs.data.data.length === 0 ? (
-            <EmptyState title="No job postings match">Run a directed search, or change the filters.</EmptyState>
+            <EmptyState title="No job postings match">
+              Run a directed or general search, or change the filters.
+            </EmptyState>
           ) : (
             <>
               <p className="text-sm text-slate-500">{jobs.data.meta.total} postings</p>
@@ -141,24 +216,39 @@ export function JobPostingsPage({ source }: { source?: string }) {
                     <tr key={j.id}>
                       <Td className="whitespace-nowrap">
                         {j.postedOn ? formatDay(j.postedOn) : <StatusBadge value="undated" />}
-                        {j.sourceUpdatedOn && !j.postedOn ? <p className="text-xs text-slate-500">updated {formatDay(j.sourceUpdatedOn)}</p> : null}
+                        {j.sourceUpdatedOn && !j.postedOn ? (
+                          <p className="text-xs text-slate-500">updated {formatDay(j.sourceUpdatedOn)}</p>
+                        ) : null}
                       </Td>
                       <Td className="max-w-md">
-                        <a href={j.url} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">
+                        <a
+                          href={j.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-brand-700 hover:underline"
+                        >
                           {j.title}
                         </a>
-                        {j.excerpt ? <p className="line-clamp-2 text-xs text-slate-500">{j.excerpt}</p> : null}
+                        {j.excerpt ? (
+                          <p className="line-clamp-2 text-xs text-slate-500">{j.excerpt}</p>
+                        ) : null}
                       </Td>
                       <Td>
                         {j.companyId ? (
-                          <Link to="/companies/$id" params={{ id: j.companyId }} className="text-brand-700 hover:underline">
+                          <Link
+                            to="/companies/$id"
+                            params={{ id: j.companyId }}
+                            className="text-brand-700 hover:underline"
+                          >
                             {j.companyName}
                           </Link>
                         ) : (
                           (j.companyName ?? "—")
                         )}
                       </Td>
-                      <Td className="whitespace-nowrap">{[j.city, j.state].filter(Boolean).join(", ") || "—"}</Td>
+                      <Td className="whitespace-nowrap">
+                        {[j.city, j.state].filter(Boolean).join(", ") || "—"}
+                      </Td>
                       <Td className="min-w-56">
                         <HiringContactCell job={j} />
                       </Td>

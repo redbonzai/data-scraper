@@ -389,11 +389,15 @@ export interface DirectedRun {
 
 export type Freshness = "fresh" | "undated" | "stale";
 
+/** Where a posting was read (Decision 0018). */
+export type JobOrigin = "directed" | "company_site" | "job_board" | "apollo";
+
 export interface JobPosting {
   id: string;
   projectSlug: string;
-  sourceId: string;
+  sourceId: string | null;
   sourceName: string;
+  origin: JobOrigin;
   externalId: string;
   url: string;
   title: string;
@@ -413,9 +417,10 @@ export interface JobPosting {
   contactPhone: string | null;
   score: number;
   adapter: string;
-  runId: string;
+  runId: string | null;
   firstSeenAt: string;
   lastSeenAt: string;
+  closedAt: string | null;
   /** Who to contact about the posting (Task 5.3); null until looked up. */
   hiringContact: HiringContact | null;
 }
@@ -630,4 +635,48 @@ export interface OutreachAutomaticReadiness {
   minApprovedSends: number;
   rates: { bounce: number | null; reply: number | null; unsubscribe: number | null };
   stats: { sent: number; bounced: number; replied: number; unsubscribed: number };
+}
+
+export interface JobSourceLine {
+  name: string;
+  kind: Exclude<JobOrigin, "directed">;
+  status: "read" | "partial" | "failed" | "unsupported" | "nothing";
+  found: number;
+  kept: number;
+  note: string | null;
+}
+
+export interface CompanyJobRead {
+  projectSlug: string;
+  domain: string;
+  siteId: string | null;
+  status: "done" | "no_jobs" | "failed";
+  sources: JobSourceLine[];
+  found: number;
+  kept: number;
+  closed: number;
+  note: string | null;
+  readAt: string;
+}
+
+export interface CompanyJobs {
+  read: CompanyJobRead | null;
+  postings: Paginated<JobPosting>;
+}
+
+export interface CreditEstimate {
+  credits: number;
+  creditsPerMonth: number;
+  usedThisMonth: number;
+  remaining: number;
+  available: boolean;
+  reason: string | null;
+  usingFake: boolean;
+}
+
+export interface ApolloJobsResult {
+  found: number;
+  kept: number;
+  credits: number;
+  read: CompanyJobRead;
 }

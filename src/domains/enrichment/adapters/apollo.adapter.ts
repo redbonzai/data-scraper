@@ -1,6 +1,12 @@
 import { z } from "zod";
 import type { PeopleQuery, PersonCandidate, RevealedPerson } from "../domain/people.js";
-import { EnrichmentError, type ContactFinder, type HttpFetch } from "./contact-finder.port.js";
+import {
+  EnrichmentError,
+  type ContactFinder,
+  type HttpFetch,
+  type OrganizationJob,
+  type ProviderOrganization,
+} from "./contact-finder.port.js";
 
 const BASE = "https://api.apollo.io/api/v1";
 const TIMEOUT_MS = 30_000;
@@ -39,9 +45,33 @@ const matchBody = z.object({
     .nullish(),
 });
 
+const orgBody = z.object({
+  organization: z.object({ id: z.string(), name: s }).nullish(),
+});
+
+const orgJobsBody = z.object({
+  organization_job_postings: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        url: s,
+        city: s,
+        state: s,
+        country: s,
+        posted_at: s,
+      }),
+    )
+    .default([]),
+});
+
+/** Jobs fetched in one page: Apollo charges per page and allows up to 10,000 per page. */
+const JOBS_PER_PAGE = 1000;
+
 /**
- * Apollo.io: People API Search (free, returns no contact details) and People Enrichment by Apollo id (about one
- * credit when data is found). Personal emails and phone numbers are never requested.
+ * Apollo.io: People API Search (free, returns no contact details), People Enrichment by Apollo id (about one
+ * credit when data is found), Organization Enrichment (1 credit) and Organization Job Postings (1 credit a page).
+ * Personal emails and phone numbers are never requested.
  */
 export class ApolloContactFinder implements ContactFinder {
   readonly provider = "apollo";
@@ -94,11 +124,39 @@ export class ApolloContactFinder implements ContactFinder {
     };
   }
 
-  private async call<T>(url: string, schema: z.ZodType<T>): Promise<T> {
+  async organizationByDomain(domain: string): Promise<ProviderOrganization | null> {
+    const params = new URLSearchParams({ domain });
+    const { organization } = await this.call(
+      `${BASE}/organizations/enrich?${params.toString()}`,
+      orgBody,
+      "GET",
+    );
+    return organization ? { id: organization.id, name: organization.name ?? null } : null;
+  }
+
+  async organizationJobs(organizationId: string): Promise<OrganizationJob[]> {
+    const params = new URLSearchParams({ page: "1", per_page: String(JOBS_PER_PAGE) });
+    const body = await this.call(
+      `${BASE}/organizations/${encodeURIComponent(organizationId)}/job_postings?${params.toString()}`,
+      orgJobsBody,
+      "GET",
+    );
+    return body.organization_job_postings.map((j) => ({
+      id: j.id,
+      title: j.title.trim(),
+      url: j.url ?? null,
+      city: j.city ?? null,
+      state: j.state ?? null,
+      country: j.country ?? null,
+      postedAt: j.posted_at ?? null,
+    }));
+  }
+
+  private async call<T>(url: string, schema: z.ZodType<T>, method: "GET" | "POST" = "POST"): Promise<T> {
     let res: Response;
     try {
       res = await this.fetchFn(url, {
-        method: "POST",
+        method,
         headers: {
           "x-api-key": this.apiKey,
           "Content-Type": "application/json",

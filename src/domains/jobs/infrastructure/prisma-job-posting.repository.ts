@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@core/database";
 import type { Prisma } from "@core/database/prisma-client";
 import type { FreshWindow } from "@domains/discovery";
-import type { JobPosting, JobPostingFilter } from "../domain/job-posting.js";
+import type { JobOrigin, JobPosting, JobPostingFilter } from "../domain/job-posting.js";
 import { JobPostingRepository, type JobPostingDraft } from "../repositories/job-posting.repository.js";
 
 const toDate = (day: string | null) => (day === null ? null : new Date(`${day}T00:00:00Z`));
@@ -25,27 +25,49 @@ export class PrismaJobPostingRepository extends JobPostingRepository {
       postedOn: toDate(d.postedOn),
       sourceUpdatedOn: toDate(d.sourceUpdatedOn),
       lastSeenAt: at,
+      closedAt: null,
     };
     return this.prisma.$transaction(async (tx) => {
       // One writer at a time per project, so two sources finding the same URL can't collide on the unique keys.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`job-postings:${d.projectSlug}`}))`;
+      const bySource = d.sourceId === null ? [] : [{ sourceId: d.sourceId, externalId: d.externalId }];
       const matches = await tx.jobPosting.findMany({
-        where: {
-          OR: [
-            { sourceId: d.sourceId, externalId: d.externalId },
-            { projectSlug: d.projectSlug, canonicalUrl: d.canonicalUrl },
-          ],
-        },
-        select: { id: true, sourceId: true, externalId: true },
+        where: { OR: [...bySource, { projectSlug: d.projectSlug, canonicalUrl: d.canonicalUrl }] },
+        select: { id: true, sourceId: true, externalId: true, origin: true },
       });
       const same =
-        matches.find((m) => m.sourceId === d.sourceId && m.externalId === d.externalId) ?? matches[0];
+        matches.find(
+          (m) => d.sourceId !== null && m.sourceId === d.sourceId && m.externalId === d.externalId,
+        ) ?? matches[0];
       if (!same) return (await tx.jobPosting.create({ data: { ...data, firstSeenAt: at } })).id;
       const others = matches.filter((m) => m.id !== same.id).map((m) => m.id);
       if (others.length) await tx.jobPosting.deleteMany({ where: { id: { in: others } } });
-      await tx.jobPosting.update({ where: { id: same.id }, data });
+      // A directed search's posting stays the directed search's; another read only confirms it is still listed.
+      const keepSource = same.origin === "directed" && d.origin !== "directed";
+      await tx.jobPosting.update({
+        where: { id: same.id },
+        data: keepSource ? { lastSeenAt: at, closedAt: null } : data,
+      });
       return same.id;
     });
+  }
+
+  async closeMissing(
+    q: { projectSlug: string; companyDomain: string; origin: JobOrigin; adapter: string; seen: string[] },
+    at: Date,
+  ): Promise<number> {
+    const r = await this.prisma.jobPosting.updateMany({
+      where: {
+        projectSlug: q.projectSlug,
+        companyDomain: q.companyDomain,
+        origin: q.origin,
+        adapter: q.adapter,
+        closedAt: null,
+        id: { notIn: q.seen },
+      },
+      data: { closedAt: at },
+    });
+    return r.count;
   }
 
   async findById(id: string): Promise<JobPosting | null> {
@@ -78,6 +100,11 @@ export class PrismaJobPostingRepository extends JobPostingRepository {
     if (f.hiringContact === "found") and.push({ hiringContact: { status: "found" } });
     if (f.hiringContact === "none") and.push({ hiringContact: { status: "none" } });
     if (f.hiringContact === "pending") and.push({ hiringContact: null });
+    if (f.origin) and.push({ origin: f.origin });
+    if (f.companyDomain) and.push({ companyDomain: f.companyDomain.toLowerCase() });
+    const status = f.status ?? "open";
+    if (status === "open") and.push({ closedAt: null });
+    if (status === "closed") and.push({ closedAt: { not: null } });
     const where = { projectSlug: f.projectSlug, AND: and };
     const [rows, total] = await Promise.all([
       this.prisma.jobPosting.findMany({

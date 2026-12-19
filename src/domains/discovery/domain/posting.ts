@@ -244,6 +244,12 @@ function* nodes(v: unknown): Generator<Json> {
 
 /** The JobPosting a page describes in JSON-LD, or null when it has none. */
 export function jobPostingFromHtml(html: string, pageUrl: string): RawPosting | null {
+  return jobPostingsFromHtml(html, pageUrl, 1)[0] ?? null;
+}
+
+/** Every JobPosting a page describes in JSON-LD (a careers page can list several), up to `max`. */
+export function jobPostingsFromHtml(html: string, pageUrl: string, max = 200): RawPosting[] {
+  const out: RawPosting[] = [];
   for (const script of parse(html, { blockTextElements: { script: true, style: false } }).querySelectorAll(
     'script[type="application/ld+json"]',
   )) {
@@ -266,9 +272,11 @@ export function jobPostingFromHtml(html: string, pageUrl: string): RawPosting | 
       const org = n.hiringOrganization;
       const id = n.identifier;
       const region = text(a.addressRegion);
-      return {
-        externalId: text(isObject(id) ? id.value : id) ?? canonicalJobUrl(pageUrl),
-        url: pageUrl,
+      const own = text(n.url);
+      const url = own && /^https?:\/\//i.test(own) ? own : pageUrl;
+      out.push({
+        externalId: text(isObject(id) ? id.value : id) ?? canonicalJobUrl(url),
+        url,
         title: htmlToText(title),
         companyName: text(isObject(org) ? org.name : org),
         city: text(a.addressLocality) ?? parsed?.city ?? null,
@@ -278,10 +286,11 @@ export function jobPostingFromHtml(html: string, pageUrl: string): RawPosting | 
         updated: null,
         employmentType: text(first(n.employmentType)),
         text: htmlToText(text(n.description) ?? ""),
-      };
+      });
+      if (out.length >= max) return out;
     }
   }
-  return null;
+  return out;
 }
 
 export interface SitemapEntry {

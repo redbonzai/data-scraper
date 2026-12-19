@@ -1172,6 +1172,29 @@ paths:
           - found
           - none
           - pending
+      - name: origin
+        in: query
+        required: false
+        description: Where the posting was read (Decision 0018)
+        schema:
+          $ref: '#/components/schemas/JobOrigin'
+      - name: companyDomain
+        in: query
+        required: false
+        description: Exact registrable domain of the company
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        description: open (default) = still listed by its source; closed = a complete read no longer lists it
+        schema:
+          type: string
+          enum:
+          - open
+          - closed
+          - all
+          default: open
       responses:
         '200':
           description: OK
@@ -3932,6 +3955,189 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /v1/company-jobs:
+    get:
+      tags:
+      - Jobs
+      operationId: getCompanyJobs
+      x-implemented: true
+      x-phase: 5
+      x-context: jobs
+      summary: 'A company''s jobs: the last read (what each source gave) and its open postings, newest first'
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: projectSlug
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: domain
+        in: query
+        required: true
+        description: The company's registrable domain, e.g. acme.com
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyJobs'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/company-jobs/read:
+    post:
+      tags:
+      - Jobs
+      operationId: readCompanyJobs
+      x-implemented: true
+      x-phase: 5
+      x-context: jobs
+      summary: Read a crawled company's jobs again from its site and job boards (free; polite crawling)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyDomainBody'
+      responses:
+        '202':
+          description: Queued, or the reason it couldn't be
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - queued
+                - reason
+                properties:
+                  queued:
+                    type: boolean
+                  reason:
+                    type: string
+                    nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/company-jobs/read-all:
+    post:
+      tags:
+      - Jobs
+      operationId: readAllCompanyJobs
+      x-implemented: true
+      x-phase: 5
+      x-context: jobs
+      summary: Read the jobs of every company the project has crawled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - projectSlug
+              properties:
+                projectSlug:
+                  type: string
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - queued
+                properties:
+                  queued:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/company-jobs/apollo-estimate:
+    get:
+      tags:
+      - Jobs
+      operationId: getApolloJobsEstimate
+      x-implemented: true
+      x-phase: 5
+      x-context: jobs
+      summary: What finding a company's jobs in Apollo costs now, and the month's balance. Spends nothing.
+      parameters:
+      - name: domain
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditEstimate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /v1/company-jobs/apollo:
+    post:
+      tags:
+      - Jobs
+      operationId: findApolloJobs
+      x-implemented: true
+      x-phase: 5
+      x-context: jobs
+      summary: Find a company's jobs in Apollo at the cost the admin confirmed
+      description: Spends Apollo credits (Decision 0018). `confirmCredits` must equal the current estimate; a different
+        estimate means something changed since the admin looked (409). Refused past the monthly cap (422). Audited
+        with the credits spent. Only jobs whose title is relevant to the project are kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CompanyDomainBody'
+              - type: object
+                required:
+                - confirmCredits
+                properties:
+                  confirmCredits:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApolloJobsResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     sessionCookie:
@@ -4820,8 +5026,13 @@ components:
         sourceId:
           type: string
           format: uuid
+          nullable: true
+          description: The directed search's target source; null for the other origins
         sourceName:
           type: string
+          description: 'Where it was read: the target source''s name, "Company site", "Greenhouse: acme", "Apollo"'
+        origin:
+          $ref: '#/components/schemas/JobOrigin'
         externalId:
           type: string
         url:
@@ -4884,12 +5095,18 @@ components:
         runId:
           type: string
           format: uuid
+          nullable: true
         firstSeenAt:
           type: string
           format: date-time
         lastSeenAt:
           type: string
           format: date-time
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When a complete read of its source stopped listing it
         hiringContact:
           type: object
           allOf:
@@ -7314,3 +7531,164 @@ components:
               type: integer
             unsubscribed:
               type: integer
+    JobOrigin:
+      type: string
+      description: Where a posting was read (Decision 0018)
+      enum:
+      - directed
+      - company_site
+      - job_board
+      - apollo
+    CompanyDomainBody:
+      type: object
+      required:
+      - projectSlug
+      - domain
+      properties:
+        projectSlug:
+          type: string
+        domain:
+          type: string
+          description: Registrable domain, e.g. acme.com
+    JobSourceLine:
+      type: object
+      required:
+      - name
+      - kind
+      - status
+      - found
+      - kept
+      - note
+      properties:
+        name:
+          type: string
+          description: '"Company site", "Greenhouse: acme", "iCIMS", "Apollo"'
+        kind:
+          type: string
+          enum:
+          - company_site
+          - job_board
+          - apollo
+        status:
+          type: string
+          enum:
+          - read
+          - partial
+          - failed
+          - unsupported
+          - nothing
+        found:
+          type: integer
+        kept:
+          type: integer
+          description: Found jobs whose title is relevant to the project
+        note:
+          type: string
+          nullable: true
+    CompanyJobRead:
+      type: object
+      required:
+      - projectSlug
+      - domain
+      - status
+      - sources
+      - found
+      - kept
+      - closed
+      - readAt
+      properties:
+        projectSlug:
+          type: string
+        domain:
+          type: string
+        siteId:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          type: string
+          enum:
+          - done
+          - no_jobs
+          - failed
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobSourceLine'
+        found:
+          type: integer
+        kept:
+          type: integer
+        closed:
+          type: integer
+        note:
+          type: string
+          nullable: true
+        readAt:
+          type: string
+          format: date-time
+    CompanyJobs:
+      type: object
+      required:
+      - read
+      - postings
+      properties:
+        read:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/CompanyJobRead'
+          nullable: true
+          description: Null until the company's jobs have been read
+        postings:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/JobPosting'
+            meta:
+              $ref: '#/components/schemas/PaginationMeta'
+    CreditEstimate:
+      type: object
+      required:
+      - credits
+      - creditsPerMonth
+      - usedThisMonth
+      - remaining
+      - available
+      - reason
+      - usingFake
+      properties:
+        credits:
+          type: integer
+          description: Credits the action spends now (0 when what it needs is already known)
+        creditsPerMonth:
+          type: integer
+        usedThisMonth:
+          type: integer
+        remaining:
+          type: integer
+        available:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          description: Why it can't run (provider off, company unknown to Apollo, monthly cap)
+        usingFake:
+          type: boolean
+    ApolloJobsResult:
+      type: object
+      required:
+      - found
+      - kept
+      - credits
+      - read
+      properties:
+        found:
+          type: integer
+        kept:
+          type: integer
+        credits:
+          type: integer
+        read:
+          $ref: '#/components/schemas/CompanyJobRead'

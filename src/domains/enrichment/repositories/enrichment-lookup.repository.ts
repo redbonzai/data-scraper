@@ -1,6 +1,6 @@
 export interface EnrichmentLookupRecord {
   provider: string;
-  kind: "people_search" | "reveal";
+  kind: "people_search" | "reveal" | "organization" | "organization_jobs";
   key: string;
   result: unknown;
   credits: number;

@@ -13,9 +13,9 @@ import {
 } from "../domain/job-posting.js";
 import { HIRING_CONTACT_REPOSITORY, JOB_POSTING_REPOSITORY, JOBS_CLOCK } from "../jobs.tokens.js";
 import { HiringContactRepository } from "../repositories/hiring-contact.repository.js";
-import { JobPostingRepository } from "../repositories/job-posting.repository.js";
+import { JobPostingRepository, type JobPostingDraft } from "../repositories/job-posting.repository.js";
 
-/** Openings found by directed searches: stored once each, with freshness worked out on every read. */
+/** Openings from directed searches, company sites, job boards and Apollo: stored once each, freshness worked out on read. */
 @Injectable()
 export class JobPostingsService {
   constructor(
@@ -27,18 +27,27 @@ export class JobPostingsService {
     @Optional() @Inject(JOBS_CLOCK) private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** Idempotent: the same posting found again updates its row. Suppressed contact details are never stored. */
-  async saveFound(p: JobPostingFoundPayload): Promise<string> {
+  /** A posting a directed search found. Idempotent: the same posting found again updates its row. */
+  saveFound(p: JobPostingFoundPayload): Promise<string> {
+    return this.save({ ...p, origin: "directed" });
+  }
+
+  /** Stores one posting of any origin. Suppressed contact details are never stored. */
+  async save(d: JobPostingDraft): Promise<string> {
     const matcher = await this.suppressions.matcher();
-    const blocked = matcher.domainSuppressed(p.companyDomain);
+    const blocked = matcher.domainSuppressed(d.companyDomain);
     const allowed = (type: "email" | "phone", v: string | null) =>
       v !== null && !blocked && !matcher.matches(type, v) ? v : null;
-    const email = allowed("email", p.contactEmail);
-    const phone = allowed("phone", p.contactPhone);
+    const email = allowed("email", d.contactEmail);
+    const phone = allowed("phone", d.contactPhone);
     return this.postings.save(
-      { ...p, contactEmail: email, contactPhone: phone, contactName: email || phone ? p.contactName : null },
+      { ...d, contactEmail: email, contactPhone: phone, contactName: email || phone ? d.contactName : null },
       this.now(),
     );
+  }
+
+  closeMissing(q: Parameters<JobPostingRepository["closeMissing"]>[0]): Promise<number> {
+    return this.postings.closeMissing(q, this.now());
   }
 
   async list(

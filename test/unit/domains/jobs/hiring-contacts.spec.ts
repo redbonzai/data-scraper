@@ -20,6 +20,8 @@ const posting = (o: Partial<JobPosting> = {}): JobPosting => ({
   projectSlug: "warehousejobs",
   sourceId: "s1",
   sourceName: "H-E-B",
+  origin: "directed",
+  closedAt: null,
   externalId: "e1",
   url: "https://careers.heb.com/job/1",
   title: "Warehouse Associate",

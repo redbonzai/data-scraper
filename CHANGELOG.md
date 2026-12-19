@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Phase 5.7a — Jobs for every company (2026-12-18)
+
+- **Company jobs** (Decision 0018): when a site crawl finishes (new `SiteCrawled` event), the company's jobs are read from its careers page, the job pages it links to (schema.org `JobPosting`) and the job boards its careers links point at: Greenhouse, Lever, SmartRecruiters, Ashby and Workday. Other applicant-tracking systems (iCIMS, Taleo, UKG, ADP, …) are named on the read as "can't be read yet". Only jobs whose title passes the project's directed-search rules are kept, fresh or not. Reading again updates postings in place and closes the ones a complete read no longer lists.
+- **Find jobs in Apollo**, on a company with none found: shows the credits it will spend (1 to learn Apollo's company id, 1 for the job list; nothing again the same day) and the month's balance, runs only when an admin confirms, refuses a stale confirmation (409) or one past the monthly cap, and is audited.
+- **Admin app**: a Jobs card on each company (open jobs, where each source got to, *Read jobs again*, Apollo with its cost); Job postings gains a *Found on* filter and *Read all companies' jobs* for companies crawled before this change.
+- Ashby and Workday are also target-source adapters for directed searches.
+- API: `GET /v1/company-jobs`, `POST /v1/company-jobs/read`, `POST /v1/company-jobs/read-all`, `GET /v1/company-jobs/apollo-estimate`, `POST /v1/company-jobs/apollo`; job postings gain `origin`, `closedAt` (nullable `sourceId`, `runId`) and the `origin`, `companyDomain`, `status` filters (closed postings are hidden by default).
+- Database: `job_postings.origin`, `closed_at`, nullable `source_id`/`run_id`, index on (`company_domain`, `origin`); new `company_job_reads` (migration `20261219050344_phase5_company_jobs`, additive). Config: `crawler.company_jobs`, `enrichment.credit_prices`.
+
 ### Phase 5e — Automatic mode and the daily summary (2026-12-18)
 
 - **Automatic mode** (Decision 0017): a super admin can switch an active campaign to automatic once it has 25 sent emails that a person approved, a bounce rate under the limit, sending on and the mailbox connected. The campaign card shows those conditions and the bounce, reply and unsubscribe rates first; the server checks them again at the switch. In automatic mode the worker drafts new fresh postings every 30 minutes and the system approves them; sending keeps the window, caps, pacing and eligibility checks.

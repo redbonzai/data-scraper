@@ -29,6 +29,9 @@ export abstract class SiteRepository {
     tx?: Tx,
   ): Promise<Site>;
   abstract findById(id: string): Promise<Site | null>;
+  abstract findByDomain(domain: string): Promise<Site | null>;
+  /** Ids of the project's sites whose last crawl finished, oldest crawl first, at most `limit`. */
+  abstract crawledIds(projectSlug: string, limit: number): Promise<string[]>;
   abstract list(filter: SiteFilter, skip: number, take: number): Promise<{ rows: Site[]; total: number }>;
   abstract listPages(
     siteId: string,
@@ -44,6 +47,6 @@ export abstract class SiteRepository {
   abstract setRobots(id: string, decision: RobotsDecision, crawlDelaySeconds: number | null): Promise<void>;
   abstract markBlocked(id: string, reason: string, at: Date, tx?: Tx): Promise<void>;
   abstract markError(id: string, error: string, at: Date): Promise<void>;
-  abstract markDone(id: string, at: Date, note: string | null): Promise<void>;
+  abstract markDone(id: string, at: Date, note: string | null, tx?: Tx): Promise<number>;
   abstract savePage(siteId: string, page: NewPage, tx: Tx): Promise<PageRecord>;
 }

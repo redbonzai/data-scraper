@@ -1,11 +1,17 @@
 import type { Freshness, FreshWindow } from "@domains/discovery";
 import type { HiringContact } from "./hiring-contact.js";
 
+/** Where a posting was read (Decision 0018). */
+export type JobOrigin = "directed" | "company_site" | "job_board" | "apollo";
+export const JOB_ORIGINS: readonly JobOrigin[] = ["directed", "company_site", "job_board", "apollo"];
+
 export interface JobPosting {
   id: string;
   projectSlug: string;
-  sourceId: string;
+  /** The directed search's target source; null for the other origins. */
+  sourceId: string | null;
   sourceName: string;
+  origin: JobOrigin;
   externalId: string;
   url: string;
   title: string;
@@ -24,9 +30,11 @@ export interface JobPosting {
   contactPhone: string | null;
   score: number;
   adapter: string;
-  runId: string;
+  runId: string | null;
   firstSeenAt: Date;
   lastSeenAt: Date;
+  /** When a complete read of its source stopped listing it. */
+  closedAt: Date | null;
 }
 
 export interface JobPostingView extends JobPosting {
@@ -47,6 +55,11 @@ export interface JobPostingFilter {
   hasContact?: boolean;
   /** found / none = looked up with that result; pending = not looked up yet. */
   hiringContact?: "found" | "none" | "pending";
+  origin?: JobOrigin;
+  /** Exact registrable domain of the company. */
+  companyDomain?: string;
+  /** open (default): still listed; closed: no longer listed. */
+  status?: "open" | "closed" | "all";
 }
 
 /** Freshness is worked out when a posting is read, so it drops out of the fresh list on its own as days pass. */

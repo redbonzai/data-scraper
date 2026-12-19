@@ -433,9 +433,11 @@ model SourceUrlCheck {
 model JobPosting {
   id              String    @id @default(uuid()) @db.Uuid
   projectSlug     String    @map("project_slug")
-  /// TargetSource id and name; no FK across contexts.
-  sourceId        String    @map("source_id") @db.Uuid
+  /// TargetSource id for directed searches (null for jobs read from a company's site, a job board or Apollo); no FK across contexts.
+  sourceId        String?   @map("source_id") @db.Uuid
+  /// Where it was read: the target source's name, "Company site", "Greenhouse: acme", "Apollo".
   sourceName      String    @map("source_name")
+  origin          JobOrigin @default(directed)
   externalId      String    @map("external_id")
   url             String
   canonicalUrl    String    @map("canonical_url")
@@ -456,17 +458,48 @@ model JobPosting {
   contactPhone    String?   @map("contact_phone")
   score           Float
   adapter         String
-  runId           String    @map("run_id") @db.Uuid
+  /// The directed run that found it; null for other origins.
+  runId           String?   @map("run_id") @db.Uuid
   firstSeenAt     DateTime  @map("first_seen_at") @db.Timestamptz(3)
   lastSeenAt      DateTime  @map("last_seen_at") @db.Timestamptz(3)
+  /// Set when a complete read of its source no longer lists it; cleared if it comes back.
+  closedAt        DateTime? @map("closed_at") @db.Timestamptz(3)
 
   hiringContact HiringContact?
 
   @@unique([projectSlug, canonicalUrl])
   @@unique([sourceId, externalId])
   @@index([projectSlug, postedOn])
-  @@index([companyDomain])
+  @@index([companyDomain, origin])
   @@map("job_postings")
+}
+
+enum JobOrigin {
+  directed
+  company_site
+  job_board
+  apollo
+
+  @@map("job_origin")
+}
+
+/// The last read of a company's jobs (Task 5.7a), per project: what was read and what came of it.
+model CompanyJobRead {
+  projectSlug String    @map("project_slug")
+  /// Registrable domain of the company's site.
+  domain      String
+  siteId      String?   @map("site_id") @db.Uuid
+  status      String
+  /// Careers pages, job boards and Apollo, in words, with what each gave.
+  sources     Json
+  found       Int       @default(0)
+  kept        Int       @default(0)
+  closed      Int       @default(0)
+  note        String?
+  readAt      DateTime  @map("read_at") @db.Timestamptz(3)
+
+  @@id([projectSlug, domain])
+  @@map("company_job_reads")
 }
 
 // ── crawling: sites and fetched pages (Phase 3) ─────────────────────────────

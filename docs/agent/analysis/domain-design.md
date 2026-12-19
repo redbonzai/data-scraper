@@ -11,6 +11,8 @@ Core flow (each arrow = a domain event through the outbox)
                                    │
                                    └──(read: fresh postings + hiring contacts)──▶ outreach ──▶ Gmail (Task 5.5)
   discovery ──SearchHitAccepted──▶ crawling ──PageFetched──▶ extraction ──FindingsExtracted──▶ leads
+                                      └──SiteCrawled──▶ jobs ──(queue: company-jobs: careers page, job pages, job boards)
+                                                         jobs ──(admin-confirmed spend)──▶ enrichment (Apollo company jobs)
                                                                                             │
                                                      CompanyDiscovered / CompanyUpdated     ▼
                                                                                          pipeline ◀──▶ connectors ◀──▶ project sites (warehousejobs API)
@@ -27,8 +29,8 @@ Shared:      src/core (config, database + outbox, queue, storage, fetch, llm, au
 | `admin-access`  | Generic            | AccessRule; AdminUser                                                       | `AccessRuleChanged`                                              | 2     |
 | `projects`      | Supporting         | Project (config version, connector binding, regions)                        | `ProjectConfigChanged`                                           | 2     |
 | `discovery`     | Core               | SearchProfile; SearchRun (+ SearchHit[]); TargetSource; DirectedRun         | `SearchHitAccepted`, `JobPostingFound`                           | 3, 5  |
-| `jobs`          | Core               | JobPosting                                                                  | none                                                             | 5     |
-| `crawling`      | Core               | Site (+ Page[], robots decision)                                            | `PageFetched`, `SiteBlocked`                                     | 3     |
+| `jobs`          | Core               | JobPosting (origin: directed, company site, job board, Apollo); CompanyJobRead | none (consumes `JobPostingFound`, `SiteCrawled`)               | 5     |
+| `crawling`      | Core               | Site (+ Page[], robots decision)                                            | `PageFetched`, `SiteCrawled`, `SiteBlocked`                      | 3     |
 | `extraction`    | Core               | Extraction (+ Finding[] with evidence quote, confidence)                    | `FindingsExtracted`                                              | 4     |
 | `leads`         | Core               | Company (+ Location[], ContactPoint[], HiringSignal[]); Contact (+ ContactPoint[]) | `CompanyDiscovered`, `CompanyUpdated`, `CompaniesMerged`  | 4     |
 | `compliance`    | Supporting         | SuppressionEntry; RegionPolicy                                              | `ContactSuppressed`                                              | 4     |
@@ -36,7 +38,7 @@ Shared:      src/core (config, database + outbox, queue, storage, fetch, llm, au
 | `pipeline`      | Core               | Pipeline (+ Stage[], field schema); Card (+ Activity[], Task[])             | `CardCreated`, `CardStageChanged`, `CardWon`, `CardLost`         | 6     |
 | `data-exchange` | Supporting         | ImportJob; ExportJob                                                        | `ImportCompleted`, `ExportCompleted`                             | 5–7   |
 | `connectors`    | Core               | ConnectorLink                                                               | `AccountLinked`, `CheckoutLinkIssued`, `OrderPaid`, `SubscriptionChanged` | 9 |
-| `enrichment`    | Supporting         | EnrichmentLookup (cache + credit ledger); Apollo people search and reveal   | none (called by jobs for hiring contacts)                        | 5, 10 |
+| `enrichment`    | Supporting         | EnrichmentLookup (cache + credit ledger); Apollo people search and reveal, company lookup and job list | none (called by jobs; paid actions take a confirmed estimate) | 5, 10 |
 | `outreach`      | Core               | Campaign; Draft (one per contact per campaign, A/B variant, review and send state, tracking); Call (call-list entry); Mailbox (a sender's connected Gmail, token encrypted) | none (sending, replies and bounces are internal; suppressions go through compliance) | 5     |
 
 Phase 1 creates every context as an empty module with its barrel so boundaries are enforced from day one.

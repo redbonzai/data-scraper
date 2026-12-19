@@ -71,6 +71,24 @@ export class PrismaSiteRepository extends SiteRepository {
     return r ? toSite(r) : null;
   }
 
+  async findByDomain(domain: string): Promise<Site | null> {
+    const r = await this.prisma.site.findUnique({
+      where: { domain: domain.toLowerCase() },
+      include: siteInclude,
+    });
+    return r ? toSite(r) : null;
+  }
+
+  async crawledIds(projectSlug: string, limit: number): Promise<string[]> {
+    const rows = await this.prisma.site.findMany({
+      where: { status: "done", sources: { some: { projectSlug } } },
+      orderBy: [{ lastCrawledAt: "asc" }, { id: "asc" }],
+      select: { id: true },
+      take: limit,
+    });
+    return rows.map((r) => r.id);
+  }
+
   async list(filter: SiteFilter, skip: number, take: number): Promise<{ rows: Site[]; total: number }> {
     const where: Prisma.SiteWhereInput = {
       ...(filter.q ? { domain: { contains: filter.q.trim().toLowerCase() } } : {}),
@@ -148,9 +166,10 @@ export class PrismaSiteRepository extends SiteRepository {
     });
   }
 
-  async markDone(id: string, at: Date, note: string | null): Promise<void> {
-    const pagesFetched = await this.prisma.page.count({ where: { siteId: id } });
-    await this.prisma.site.update({
+  async markDone(id: string, at: Date, note: string | null, tx?: Tx): Promise<number> {
+    const db = tx ?? this.prisma;
+    const pagesFetched = await db.page.count({ where: { siteId: id } });
+    await db.site.update({
       where: { id },
       data: {
         status: "done",
@@ -160,6 +179,7 @@ export class PrismaSiteRepository extends SiteRepository {
         lastError: note?.slice(0, 1000) ?? null,
       },
     });
+    return pagesFetched;
   }
 
   async savePage(siteId: string, page: NewPage, tx: Tx): Promise<PageRecord> {

@@ -1,3 +1,4 @@
+import type { CompanyJobsService } from "@domains/jobs/services/company-jobs.service";
 import { mock, type MockProxy } from "jest-mock-extended";
 import { SuppressionMatcher, type SuppressionsService } from "@domains/compliance";
 import type { JobPostingFoundPayload } from "@domains/discovery";
@@ -28,6 +29,7 @@ describe("JobPostingsService", () => {
   let svc: JobPostingsService;
   let hiring: MockProxy<HiringContactRepository>;
   let contacts: MockProxy<HiringContactsService>;
+  let companyJobs: MockProxy<CompanyJobsService>;
   let now: Date;
   beforeEach(() => {
     repo = mock();
@@ -43,6 +45,7 @@ describe("JobPostingsService", () => {
     hiring = mock();
     hiring.findMany.mockResolvedValue(new Map());
     contacts = mock();
+    companyJobs = mock();
     svc = new JobPostingsService(repo, projects, leads, suppressions, hiring, () => now);
   });
 
@@ -97,12 +100,19 @@ describe("JobPostingsService", () => {
     [[{ kind: "domain", value: "acme.com" }], [null, null, null]],
   ] as const)("never stores suppressed contact details (%j)", async (list, expected) => {
     suppressions.matcher.mockResolvedValue(new SuppressionMatcher([...list]));
-    await new JobsHandlers(svc, contacts).onJobPostingFound({ payload: found } as never);
+    await new JobsHandlers(svc, contacts, companyJobs).onJobPostingFound({ payload: found } as never);
     const d = repo.save.mock.calls[0][0];
     expect([d.contactName, d.contactEmail, d.contactPhone]).toEqual(expected);
   });
+  it("reads a crawled company's jobs next, without looking up a hiring contact", async () => {
+    await new JobsHandlers(svc, contacts, companyJobs).onSiteCrawled({
+      payload: { siteId: "s1", domain: "acme.com", pagesFetched: 4 },
+    } as never);
+    expect(companyJobs.enqueue).toHaveBeenCalledWith("s1");
+    expect(contacts.enqueueIfFresh).not.toHaveBeenCalled();
+  });
   it("removes a contact suppressed later", async () => {
-    await new JobsHandlers(svc, contacts).onSuppressionAdded({
+    await new JobsHandlers(svc, contacts, companyJobs).onSuppressionAdded({
       payload: { kind: "email", value: "dana@acme.com" },
     } as never);
     expect(repo.clearContact).toHaveBeenCalledWith("email", "dana@acme.com");

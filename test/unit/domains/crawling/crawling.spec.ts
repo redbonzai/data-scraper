@@ -265,7 +265,7 @@ describe("CrawlerService", () => {
     fetcher.get.mockResolvedValue(okPage("https://www.acme.com/"));
     await c.crawl("s1");
     expect(fetcher.get).toHaveBeenCalledWith("https://www.acme.com/");
-    expect(repo.markDone).toHaveBeenCalledWith("s1", t0, null);
+    expect(repo.markDone).toHaveBeenCalledWith("s1", t0, null, expect.anything());
 
     c = crawler();
     fetcher.robotsStatus.mockResolvedValue({ decision: "unknown", crawlDelaySeconds: null, failure: "dns" });
@@ -343,11 +343,17 @@ describe("CrawlerService", () => {
     await c.crawl("s1");
     expect(storage.put).toHaveBeenCalledTimes(1);
     expect(repo.savePage).toHaveBeenCalledTimes(2);
-    expect(outbox.record).toHaveBeenCalledTimes(2);
+    // Two PageFetched, then SiteCrawled in the same transaction as marking the site done.
+    expect(outbox.record).toHaveBeenCalledTimes(3);
+    expect(outbox.record.mock.calls[2][1]).toMatchObject({
+      name: "SiteCrawled",
+      payload: { siteId: "s1", domain: "acme.com" },
+    });
     expect(repo.markDone).toHaveBeenCalledWith(
       "s1",
       t0,
       "Skipped contact: https://acme.com/contact: reset; about: robots.txt disallows /about",
+      expect.anything(),
     );
 
     const off = crawler({ storageOn: false });
