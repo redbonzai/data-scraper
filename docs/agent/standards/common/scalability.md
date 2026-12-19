@@ -67,8 +67,51 @@ Lead Engine runs as one API service and one worker service today. Every change m
 - Each run, job and lookup records its status, counts, cost and last error so an admin can see what happened without reading logs.
 - `/api/health` covers every dependency the process needs.
 
+## Load used when sizing impact
+
+Use these numbers when a finding claims something will break or slow down. Size the impact at current load **and** at the plan-for load.
+
+| Metric | Now | Plan for |
+| --- | --- | --- |
+| Leads per week | 500–1,000 | 10× (10,000) |
+| Onboarded projects | 1 (warehousejobs) | 10+ (one YAML each) |
+| Regions | US, Americas, EU/UK (generic inboxes only) | same |
+| Environments | local, CI, production (Railway/Vercel) | same |
+
+Decision [0003](../../../architecture-decisions/0003-outbox-and-bullmq-for-domain-events.md) rejected Kafka/NATS as operational weight not justified at about 1k companies/week. A finding that asks for a new broker at 10× leads/week must say why BullMQ and the outbox no longer suffice, and propose a superseding decision rather than ignoring 0003.
+
+## What to measure
+
+These are the checks a scalability review records. Each finding cites a file and line, and sizes harm at current load and at 10×.
+
+### Queries
+
+- N+1: a loop that queries once per row.
+- Unbounded `findMany` / `findAll` with no `take`, page or hard cap.
+- List endpoints or repository methods that skip pagination (`toPagination`, page size ≤ 100).
+- Filters, joins or sorts with no matching index in `prisma/schema.prisma`.
+- A transaction that stays open across HTTP, Gmail, Apollo, crawl or LLM I/O.
+- JSON columns used as queryable data rather than snapshots.
+
+### Queues and jobs
+
+- Concurrency, attempts, backoff and rate limits set explicitly per queue, and below each provider's limit.
+- Idempotency: a retry or a second replica must not double-send, double-charge or double-create.
+- Poison jobs: a permanent failure is recorded and does not retry forever; a malformed payload cannot crash the worker.
+- Repeatable jobs claimed once per time slot across worker replicas (job id or a conditional database claim).
+- Processors stay thin: one service call, no business rules.
+
+### Fetch, memory, providers
+
+- `PoliteFetchService` honors robots.txt and `Crawl-delay`, identifies `LeadEngineBot`, and caches robots decisions so 10× projects do not refetch the same host policy on every request.
+- Per-domain caps still hold when several projects name the same employer.
+- In-process caches are optimisations with a short lifetime; correctness never depends on them.
+- No unbounded in-memory arrays of postings, pages or findings; work is batched.
+- Serper, Apollo, Jooble and Gmail quotas and spend caps in `providers.yaml` still hold at 10× leads/week and 10+ projects. A paid call without a prior cap check is a finding ([anti-patterns: Unbounded Spend](./anti-patterns.md#unbounded-spend)).
+
 ## Known gaps
 
 | Gap | Effect at scale | Fix | When |
 | --- | --- | --- | --- |
 | Throttler counters in process memory | Limits multiply with API replicas | Redis-backed throttler storage | Before a second API replica |
+| Scalability assessment has not yet measured queries, queues or provider quotas against this page | Bottlenecks stay anecdotal | Record findings in `docs/agent/analysis/scalability/` | This assessment, phases 3–6 |

@@ -233,6 +233,13 @@ A change is **done** only when it also meets the Definition of Done in [`AGENTS.
 
 **STOP** if a build, type-check, test, lint, boundary check or coverage threshold fails, or if an endpoint is implemented without updating the OpenAPI spec first. Agents may not skip gates, bypass CI or merge with known failures.
 
+**STOP** and ask the owner before introducing any of the following. Existing instances are assessment findings, not a licence to copy them. Standards: [`docs/agent/standards/common/solid.md`](./docs/agent/standards/common/solid.md), [`modules.md`](./docs/agent/standards/common/modules.md).
+
+- A new cross-context deep import (anything other than `@domains/<context>`).
+- A new `forwardRef()`.
+- A new closed `type` switch or closed discriminated union for providers or adapters.
+- A file that grows past 250 lines without a note in the PR explaining why the file still has one reason to change.
+
 ---
 
 ## Approval Gates (Senior Engineer or owner)
