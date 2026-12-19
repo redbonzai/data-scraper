@@ -2,6 +2,7 @@ import { BullModule } from "@nestjs/bullmq";
 import { Module } from "@nestjs/common";
 import { ProjectsModule } from "@domains/projects";
 import { JobSourceRegistry } from "./adapters/job-source.registry.js";
+import { JobSourceDetector } from "./services/job-source-detector.service.js";
 import { SearchProviderRegistry } from "./adapters/search-provider.registry.js";
 import { DirectedSearchesController } from "./controllers/directed.controller.js";
 import { SearchProfilesController, SearchRunsController } from "./controllers/discovery.controller.js";
@@ -37,6 +38,7 @@ const shared = [
   { provide: TARGET_SOURCE_REPOSITORY, useClass: PrismaTargetSourceRepository },
   { provide: DIRECTED_RUN_REPOSITORY, useClass: PrismaDirectedRunRepository },
   JobSourceRegistry,
+  JobSourceDetector,
   TargetSourcesService,
   DirectedRunsService,
 ];

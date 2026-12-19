@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { countryCode, htmlToText, normalizeCompany, parsePlace, stateCode } from "../domain/posting.js";
+import {
+  countryCode,
+  htmlToText,
+  normalizeCompany,
+  parsePlace,
+  stateCode,
+  type RawPosting,
+} from "../domain/posting.js";
 import { freshnessOf, postedDay } from "../domain/posting-dates.js";
 import {
   JobSourceError,
@@ -179,7 +186,29 @@ const smartRecruitersBody = z.object({
   ),
 });
 
-type Feed = { type: "greenhouse" | "lever" | "smartrecruiters"; board: string };
+const ashbyBody = z.object({
+  jobs: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      location: str,
+      publishedAt: str,
+      jobUrl: z.string(),
+      employmentType: str,
+      descriptionPlain: str,
+      isListed: z.boolean().nullish(),
+      address: z
+        .object({
+          postalAddress: z
+            .object({ addressLocality: str, addressRegion: str, addressCountry: str })
+            .nullish(),
+        })
+        .nullish(),
+    }),
+  ),
+});
+
+type Feed = { type: "greenhouse" | "lever" | "smartrecruiters" | "ashby"; board: string };
 type FeedJob = JobSourceItem & { kind: "posting" };
 const SMARTRECRUITERS_PAGE = 100;
 
@@ -265,6 +294,37 @@ export class AtsFeedAdapter implements JobSourceAdapter {
         }),
       };
     }
+    if (this.cfg.type === "ashby") {
+      const b = await get(
+        "Ashby",
+        `https://api.ashbyhq.com/posting-api/job-board/${board}?includeCompensation=false`,
+        ashbyBody,
+      );
+      return {
+        last: true,
+        jobs: b.jobs
+          .filter((j) => j.isListed !== false)
+          .map((j) => {
+            const a = j.address?.postalAddress;
+            const place = parsePlace(j.location ?? null);
+            const country = countryCode(a?.addressCountry) ?? place.country;
+            const region = a?.addressRegion ?? null;
+            return item({
+              externalId: j.id,
+              url: j.jobUrl,
+              title: j.title.trim(),
+              companyName: null,
+              city: a?.addressLocality ?? place.city,
+              state: (country === "US" || country === null ? stateCode(region) : region) ?? place.state,
+              country,
+              posted: j.publishedAt ?? null,
+              updated: null,
+              employmentType: j.employmentType ?? null,
+              text: (j.descriptionPlain ?? "").replace(/\s+/g, " ").trim(),
+            });
+          }),
+      };
+    }
     const offset = page * SMARTRECRUITERS_PAGE;
     const b = await get(
       "SmartRecruiters",
@@ -291,5 +351,99 @@ export class AtsFeedAdapter implements JobSourceAdapter {
         });
       }),
     };
+  }
+}
+
+const workdayBody = z.object({
+  total: z.number().nullish(),
+  jobPostings: z
+    .array(
+      z.object({
+        title: z.string(),
+        externalPath: z.string(),
+        locationsText: str,
+        postedOn: str,
+        bulletFields: z.array(z.string()).nullish(),
+      }),
+    )
+    .default([]),
+});
+
+const WORKDAY_PAGE = 20;
+
+/** Workday's "Posted 3 Days Ago" as a calendar day, counted back from `today`; null when it can't be known ("30+"). */
+export function workdayPostedDay(text: string | null | undefined, today: string): string | null {
+  if (!text) return null;
+  const t = text.toLowerCase();
+  let back: number | null = null;
+  if (/posted today/.test(t)) back = 0;
+  else if (/posted yesterday/.test(t)) back = 1;
+  else {
+    const m = /posted (\d+) days? ago/.exec(t);
+    if (m) back = Number(m[1]);
+  }
+  if (back === null) return null;
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - back);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Workday career sites: the JSON listing the site itself loads (`/wday/cxs/<tenant>/<site>/jobs`), 20 jobs a page.
+ * Posted dates are relative ("Posted 3 Days Ago"), counted back from today in the project's time zone.
+ */
+export class WorkdayAdapter implements JobSourceAdapter {
+  readonly type = "workday" as const;
+
+  constructor(
+    private readonly cfg: { host: string; tenant: string; site: string },
+    private readonly fetchFn: HttpFetch,
+  ) {}
+
+  async *postings(ctx: JobSourceContext): AsyncGenerator<JobSourceItem> {
+    const base = `https://${this.cfg.host}`;
+    const api = `${base}/wday/cxs/${encodeURIComponent(this.cfg.tenant)}/${encodeURIComponent(this.cfg.site)}/jobs`;
+    for (let page = 0; ; page++) {
+      if (page >= ctx.maxRequests) {
+        yield { kind: "more_left", remaining: null };
+        return;
+      }
+      yield { kind: "request", metered: false };
+      const offset = page * WORKDAY_PAGE;
+      const b = await callApi(
+        "Workday",
+        this.fetchFn,
+        api,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ appliedFacets: {}, limit: WORKDAY_PAGE, offset, searchText: "" }),
+        },
+        workdayBody,
+      );
+      for (const j of b.jobPostings) {
+        const url = `${base}/${encodeURIComponent(this.cfg.site)}${j.externalPath}`;
+        const posted = workdayPostedDay(j.postedOn, ctx.window.to);
+        const posting: RawPosting = {
+          externalId: j.bulletFields?.[0] ?? j.externalPath,
+          url,
+          title: j.title.trim(),
+          companyName: null,
+          ...parsePlace(
+            j.locationsText && !/^\d+ locations?$/i.test(j.locationsText) ? j.locationsText : null,
+          ),
+          posted,
+          updated: null,
+          employmentType: null,
+          text: "",
+        };
+        const version = posted ?? "";
+        yield (await ctx.isKnown(url, version))
+          ? { kind: "unchanged" }
+          : { kind: "posting", url, version, posting };
+      }
+      const total = b.total ?? 0;
+      if (b.jobPostings.length < WORKDAY_PAGE || offset + b.jobPostings.length >= total) return;
+    }
   }
 }

@@ -78,6 +78,19 @@ export const providersConfigSchema = z
           })
           .strict()
           .default({ provider: "apollo", cache_days: 30, max_reveals_per_posting: 2 }),
+        /**
+         * Credits each paid action costs, as the provider publishes them (Decision 0018). Shown to the admin before
+         * they confirm a spend; update when the provider changes its prices.
+         */
+        credit_prices: z
+          .object({
+            email_reveal: z.number().int().min(0).max(100),
+            phone_reveal: z.number().int().min(0).max(100),
+            organization_lookup: z.number().int().min(0).max(100),
+            organization_jobs_page: z.number().int().min(0).max(100),
+          })
+          .strict()
+          .default({ email_reveal: 1, phone_reveal: 8, organization_lookup: 1, organization_jobs_page: 1 }),
       })
       .strict(),
     llm_extraction: z
@@ -179,6 +192,30 @@ export const providersConfigSchema = z
         /** Retries for a site that answers 429/503 or times out, with exponential backoff from backoff_base_ms. */
         max_retries: z.number().int().min(0).max(10),
         backoff_base_ms: z.number().int().min(1000),
+        /**
+         * Task 5.7a: after a site is crawled, its jobs are read from the careers page, the job pages it links to and
+         * any job board its careers links point at (robots.txt permitting).
+         */
+        company_jobs: z
+          .object({
+            enabled: z.boolean(),
+            /** Job pages on the company's own site opened per read (each is one polite request). */
+            max_job_pages: z.number().int().min(0).max(200),
+            /** Requests per job board per read (a page of results each). */
+            max_board_requests: z.number().int().min(1).max(100),
+            /** Job boards on other sites read per company (any board its careers links point at). */
+            max_boards: z.number().int().min(0).max(20).default(5),
+            /** Sites read in parallel by one worker. */
+            concurrency: z.number().int().min(1).max(8),
+          })
+          .strict()
+          .default({
+            enabled: true,
+            max_job_pages: 25,
+            max_board_requests: 10,
+            max_boards: 5,
+            concurrency: 2,
+          }),
       })
       .strict(),
   })

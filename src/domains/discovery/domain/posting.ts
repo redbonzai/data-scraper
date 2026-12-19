@@ -20,6 +20,8 @@ export interface RawPosting {
   employmentType: string | null;
   /** Plain text of the description (or the snippet a feed gives). */
   text: string;
+  /** The employer's own website when the source says (schema.org hiringOrganization sameAs/url). */
+  companyUrl?: string | null;
 }
 
 export interface PostingContact {
@@ -244,6 +246,12 @@ function* nodes(v: unknown): Generator<Json> {
 
 /** The JobPosting a page describes in JSON-LD, or null when it has none. */
 export function jobPostingFromHtml(html: string, pageUrl: string): RawPosting | null {
+  return jobPostingsFromHtml(html, pageUrl, 1)[0] ?? null;
+}
+
+/** Every JobPosting a page describes in JSON-LD (a careers page can list several), up to `max`. */
+export function jobPostingsFromHtml(html: string, pageUrl: string, max = 200): RawPosting[] {
+  const out: RawPosting[] = [];
   for (const script of parse(html, { blockTextElements: { script: true, style: false } }).querySelectorAll(
     'script[type="application/ld+json"]',
   )) {
@@ -266,9 +274,11 @@ export function jobPostingFromHtml(html: string, pageUrl: string): RawPosting | 
       const org = n.hiringOrganization;
       const id = n.identifier;
       const region = text(a.addressRegion);
-      return {
-        externalId: text(isObject(id) ? id.value : id) ?? canonicalJobUrl(pageUrl),
-        url: pageUrl,
+      const own = text(n.url);
+      const url = own && /^https?:\/\//i.test(own) ? own : pageUrl;
+      out.push({
+        externalId: text(isObject(id) ? id.value : id) ?? canonicalJobUrl(url),
+        url,
         title: htmlToText(title),
         companyName: text(isObject(org) ? org.name : org),
         city: text(a.addressLocality) ?? parsed?.city ?? null,
@@ -278,10 +288,61 @@ export function jobPostingFromHtml(html: string, pageUrl: string): RawPosting | 
         updated: null,
         employmentType: text(first(n.employmentType)),
         text: htmlToText(text(n.description) ?? ""),
-      };
+        companyUrl: isObject(org) ? (websiteOf(org.sameAs) ?? websiteOf(org.url)) : null,
+      });
+      if (out.length >= max) return out;
     }
   }
+  return out;
+}
+
+/** The first http(s) URL in a schema.org value (a string or a list of them). */
+function websiteOf(v: unknown): string | null {
+  for (const x of Array.isArray(v) ? (v as unknown[]) : [v]) {
+    const t = text(x);
+    if (t && /^https?:\/\//i.test(t)) return t;
+  }
   return null;
+}
+
+const GENERIC_TITLE =
+  /^(apply( now)?|view job|job details?|learn more|details|careers?|jobs?|search jobs|home|welcome)$/i;
+const APPLY = /\b(apply( now| for this (job|position))?|submit (your )?application)\b/i;
+
+/**
+ * One job from a job page: its JSON-LD JobPosting when it has one; otherwise, when the page reads like a single
+ * job (a heading and a call to apply), a posting from the page itself (title, text, no posted date). Pages that
+ * list or describe something else give null. Relevance is decided later by the title rules, as for any posting.
+ */
+export function jobPostingFromPage(html: string, pageUrl: string): RawPosting | null {
+  const structured = jobPostingFromHtml(html, pageUrl);
+  if (structured) return structured;
+  const root = parse(html, { blockTextElements: { script: false, style: false, noscript: false } });
+  const body = root.querySelector("body") ?? root;
+  const visible = htmlToText(body.toString());
+  if (!APPLY.test(visible)) return null;
+  const clean = (t: string | null | undefined) => t?.replace(/\s+/g, " ").trim() ?? "";
+  const pageTitle = clean(root.querySelector("title")?.text).split(/\s+[|–—]\s+|\s+-\s+/)[0];
+  const title = [
+    clean(root.querySelector("h1")?.text),
+    clean(root.querySelector('meta[property="og:title"]')?.getAttribute("content")),
+    pageTitle,
+  ].find((t) => t.length >= 3 && t.length <= 150 && !GENERIC_TITLE.test(t));
+  if (!title) return null;
+  return {
+    externalId: canonicalJobUrl(pageUrl),
+    url: pageUrl,
+    title: htmlToText(title),
+    companyName: null,
+    city: null,
+    state: null,
+    country: null,
+    posted: null,
+    updated: null,
+    employmentType: null,
+    text: visible.slice(0, 20_000),
+    companyUrl: null,
+  };
 }
 
 export interface SitemapEntry {

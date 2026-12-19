@@ -28,6 +28,7 @@ import {
   SURVEY_JOB,
 } from "@domains/discovery/services/directed-runs.service";
 import { DirectedSearchesProcessor } from "@domains/discovery/services/directed-searches.processor";
+import { JobSourceDetector } from "@domains/discovery/services/job-source-detector.service";
 import { SourceSurveyService } from "@domains/discovery/services/source-survey.service";
 import { TargetSourcesService } from "@domains/discovery/services/target-sources.service";
 import { makeProvidersConfig } from "@test/helpers/providers-config";
@@ -391,7 +392,13 @@ describe("SourceSurveyService", () => {
     const registry = new JobSourceRegistry(makeProvidersConfig(), { get: () => fake } as never, fetcher, () =>
       Promise.resolve(new Response(JSON.stringify(http ?? {}))),
     );
-    return new SourceSurveyService(registry, fetcher, projectsMock(), () => now).survey(s);
+    return new SourceSurveyService(
+      registry,
+      fetcher,
+      new JobSourceDetector(fetcher),
+      projectsMock(),
+      () => now,
+    ).survey(s);
   };
   const fresh = (o: Partial<TargetSource> = {}) => source({ adapter: null, support: "pending", ...o });
   const b = "https://careers.acme.com";
@@ -475,7 +482,7 @@ describe("SourceSurveyService", () => {
     expect((await survey(fresh())).supportReason).toContain("No job feed");
     web({ [`${b}/s.xml`]: map(b), [`${b}/job/1`]: "x", [`${b}/job/2`]: "x", [`${b}/job/3`]: "x" });
     expect((await survey(fresh({ adapter: pages, adapterPinned: true }))).supportReason).toContain(
-      "could not be read: no JobPosting data",
+      "could not be read: not a job page (no job data, no call to apply)",
     );
     fetcher.get.mockImplementation((u) =>
       Promise.resolve(u.endsWith(".xml") ? ok(u, map(b)) : { kind: "blocked_robots", url: u }),

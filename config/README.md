@@ -57,7 +57,9 @@ target_sources:
 
 Limits live in `providers.yaml`: `discovery.max_pages_per_directed_run` and `job_feeds.jooble` (requests per day and per run).
 
-`hiring_contacts.titles` (per project) lists who to look for at an employer when a posting names no contact, most wanted first. Apollo settings live in `providers.yaml`: `enrichment.providers.apollo` (on/off, key variable `APOLLO_API_KEY`, `credits_per_month` cap) and `enrichment.hiring_contacts` (`cache_days`, `max_reveals_per_posting`). Set `ENRICHMENT_FAKE=true` locally to use a fake Apollo that spends nothing.
+`hiring_contacts.titles` (per project) lists who to look for at an employer when a posting names no contact, most wanted first. Apollo settings live in `providers.yaml`: `enrichment.providers.apollo` (on/off, key variable `APOLLO_API_KEY`, `credits_per_month` cap) and `enrichment.hiring_contacts` (`cache_days`, `max_reveals_per_posting`). Set `ENRICHMENT_FAKE=true` locally to use a fake Apollo that spends nothing. `enrichment.credit_prices` holds what each paid Apollo action costs (as Apollo publishes it); the admin app shows that cost, and the month's balance, before any spend an admin starts, and the server refuses a spend that wasn't confirmed at the current price (Decision 0018).
+
+`crawler.company_jobs` (Task 5.7a) controls reading each crawled company's jobs after its crawl, and the jobs on job-board search results: `enabled`, `max_job_pages` (job pages opened on the company's own site per read), `max_boards` (job boards on other sites read per company — any board its careers links point at), `max_board_requests` (result pages per board) and `concurrency`. Boards that draw their jobs with JavaScript are read only when a headless browser is configured (`BROWSER_WS_ENDPOINT`, `crawler.render_js`); otherwise the company's read says so. Only jobs whose title passes the project's `directed_searches.title_keywords` / `title_excludes` are kept; all of them, fresh or not.
 
 ## Outreach
 

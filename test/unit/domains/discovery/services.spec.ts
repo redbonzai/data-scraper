@@ -387,6 +387,24 @@ describe("SearchRunExecutor", () => {
     );
   }
 
+  it("publishes job-board results so their jobs are read too (Decision 0018)", async () => {
+    await exec([provider("serper", ok("https://www.indeed.com/viewjob?jk=abc"))]).execute("r1");
+    const hit = runs.recordExecution.mock.calls[0][0].hits[0];
+    expect(hit).toMatchObject({ decision: "listing", domain: "indeed.com" });
+    expect(outbox.record.mock.calls[0].slice(1)).toEqual([
+      expect.objectContaining({
+        name: "JobListingFound",
+        payload: {
+          hitId: hit.id,
+          runId: "r1",
+          projectSlug: "warehousejobs",
+          url: "https://www.indeed.com/viewjob?jk=abc",
+          domain: "indeed.com",
+        },
+      }),
+    ]);
+  });
+
   it("executes pending searches, saves triaged hits with cost and emits accepted-hit events", async () => {
     const p = provider("serper", ok());
     await exec([p]).execute("r1");

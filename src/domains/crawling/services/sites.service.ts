@@ -74,6 +74,16 @@ export class SitesService {
     return site;
   }
 
+  /** The site with this registrable domain, or null when it was never registered. */
+  findByDomain(domain: string): Promise<Site | null> {
+    return this.sites.findByDomain(domain);
+  }
+
+  /** Sites of the project whose last crawl finished (for contexts that re-read them, e.g. jobs). */
+  crawledIds(projectSlug: string, limit: number): Promise<string[]> {
+    return this.sites.crawledIds(projectSlug, limit);
+  }
+
   async pages(siteId: string, page?: number, pageSize?: number): Promise<PaginatedResult<PageView>> {
     await this.get(siteId);
     const pg = toPagination(page, pageSize);

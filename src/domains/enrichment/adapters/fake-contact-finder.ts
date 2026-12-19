@@ -1,6 +1,6 @@
 import { getDomain } from "tldts";
 import type { PeopleQuery, PersonCandidate, RevealedPerson } from "../domain/people.js";
-import type { ContactFinder } from "./contact-finder.port.js";
+import type { ContactFinder, OrganizationJob, ProviderOrganization } from "./contact-finder.port.js";
 
 /**
  * Development and tests (ENRICHMENT_FAKE=true): deterministic people, no network, no credits charged by anyone.
@@ -36,6 +36,32 @@ export class FakeContactFinder implements ContactFinder {
         title: "Accountant",
         hasEmail: false,
       },
+    ]);
+  }
+
+  /** Every company is known except domains ending in ".nobody". */
+  organizationByDomain(domain: string): Promise<ProviderOrganization | null> {
+    if (domain.endsWith(".nobody")) return Promise.resolve(null);
+    return Promise.resolve({ id: `org-${domain}`, name: domain.split(".")[0].toUpperCase() });
+  }
+
+  /** Two warehouse jobs and one that isn't (filtered by the project's title rules); none at "nojobs.test". */
+  organizationJobs(organizationId: string): Promise<OrganizationJob[]> {
+    const domain = organizationId.replace(/^org-/, "");
+    if (domain === "nojobs.test") return Promise.resolve([]);
+    const job = (n: number, title: string, city: string): OrganizationJob => ({
+      id: `${organizationId}-job-${n}`,
+      title,
+      url: `https://${domain}/jobs/${n}`,
+      city,
+      state: "Texas",
+      country: "United States",
+      postedAt: null,
+    });
+    return Promise.resolve([
+      job(1, "Warehouse Associate", "Austin"),
+      job(2, "Forklift Operator", "Dallas"),
+      job(3, "Software Engineer", "Austin"),
     ]);
   }
 

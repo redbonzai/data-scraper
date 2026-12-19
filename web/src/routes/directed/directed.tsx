@@ -48,13 +48,21 @@ export function DirectedSearchesPage() {
   const { projects, slug, setSlug } = useProjectPicker();
   if (projects.isPending) return <LoadingState />;
   if (projects.isError) return <ErrorState error={projects.error} onRetry={() => void projects.refetch()} />;
-  if (!slug) return <EmptyState title="No projects loaded">Add a YAML file under config/projects/ and reload.</EmptyState>;
+  if (!slug)
+    return (
+      <EmptyState title="No projects loaded">Add a YAML file under config/projects/ and reload.</EmptyState>
+    );
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Directed searches</h1>
         {projects.data.length > 1 ? (
-          <select aria-label="Project" value={slug} onChange={(e) => setSlug(e.target.value)} className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm">
+          <select
+            aria-label="Project"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm"
+          >
             {projects.data.map((p) => (
               <option key={p.slug} value={p.slug}>
                 {p.name}
@@ -82,10 +90,14 @@ function SourcesCard({ slug }: { slug: string }) {
   });
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const toggle = useMutation({
-    mutationFn: (s: TargetSource) => api<TargetSource>("PATCH", `/v1/target-sources/${s.id}`, { body: { active: !s.active } }),
+    mutationFn: (s: TargetSource) =>
+      api<TargetSource>("PATCH", `/v1/target-sources/${s.id}`, { body: { active: !s.active } }),
     onSettled: refresh,
   });
-  const check = useMutation({ mutationFn: (id: string) => api<TargetSource>("POST", `/v1/target-sources/${id}/check`), onSettled: refresh });
+  const check = useMutation({
+    mutationFn: (id: string) => api<TargetSource>("POST", `/v1/target-sources/${id}/check`),
+    onSettled: refresh,
+  });
   const run = useMutation({
     mutationFn: (id: string) => api<DirectedRun>("POST", `/v1/target-sources/${id}/runs`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["directed-runs", slug] }),
@@ -97,7 +109,8 @@ function SourcesCard({ slug }: { slug: string }) {
         <div>
           <CardTitle>Sites to search</CardTitle>
           <p className="mt-1 text-sm text-slate-500">
-            Only these sites are read, for warehouse jobs posted in the last 7 days. Each one is checked first; sites whose terms prohibit it are never read.
+            Only these sites are read, for warehouse jobs posted in the last 7 days. Each one is checked
+            first; sites whose terms prohibit it are never read.
           </p>
         </div>
         <Button size="sm" onClick={() => setAdding((a) => !a)}>
@@ -135,19 +148,31 @@ function SourcesCard({ slug }: { slug: string }) {
               {sources.data.map((s) => (
                 <tr key={s.id}>
                   <Td>
-                    <a href={s.url} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">
+                    <a
+                      href={s.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-brand-700 hover:underline"
+                    >
                       {s.name}
                     </a>{" "}
                     {s.active ? null : <Badge>Inactive</Badge>}
                     <p className="text-xs text-slate-500">
-                      {s.kind === "employer" ? "Employer" : "Job board"} · {s.origin === "config" ? "from project YAML" : "added in the app"}
+                      {s.kind === "employer" ? "Employer" : "Job board"} ·{" "}
+                      {s.origin === "config" ? "from project YAML" : "added in the app"}
                       {s.locations.length ? ` · ${s.locations.join(", ")}` : ""}
                     </p>
                   </Td>
                   <Td className="max-w-sm">
                     {s.support === "pending" ? <Badge>Checking…</Badge> : <StatusBadge value={s.support} />}{" "}
-                    {s.support === "supported" && s.adapter ? <span className="text-xs text-slate-500">{ADAPTERS[s.adapter.type] ?? s.adapter.type}</span> : null}
-                    {s.supportReason ? <p className="mt-1 text-xs text-slate-500">{s.supportReason}</p> : null}
+                    {s.support === "supported" && s.adapter ? (
+                      <span className="text-xs text-slate-500">
+                        {ADAPTERS[s.adapter.type] ?? s.adapter.type}
+                      </span>
+                    ) : null}
+                    {s.supportReason ? (
+                      <p className="mt-1 text-xs text-slate-500">{s.supportReason}</p>
+                    ) : null}
                   </Td>
                   <Td className="max-w-xs">
                     <TermsBadge source={s} />
@@ -162,20 +187,42 @@ function SourcesCard({ slug }: { slug: string }) {
                           }}
                         />
                       ) : (
-                        <button type="button" className="mt-1 text-xs text-brand-700 hover:underline" onClick={() => setClearing(s.id)}>
+                        <button
+                          type="button"
+                          className="mt-1 text-xs text-brand-700 hover:underline"
+                          onClick={() => setClearing(s.id)}
+                        >
                           Record a decision
                         </button>
                       )
                     ) : null}
                   </Td>
                   <Td className="space-x-1 text-right whitespace-nowrap">
-                    <Button size="sm" variant="secondary" disabled={!runnable(s) || run.isPending} onClick={() => run.mutate(s.id)} aria-label={`Search ${s.name}`}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!runnable(s) || run.isPending}
+                      onClick={() => run.mutate(s.id)}
+                      aria-label={`Search ${s.name}`}
+                    >
                       <Play className="h-3.5 w-3.5" aria-hidden /> Search now
                     </Button>
-                    <Button size="sm" variant="ghost" disabled={check.isPending || s.support === "pending"} onClick={() => check.mutate(s.id)} aria-label={`Check ${s.name} again`}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={check.isPending || s.support === "pending"}
+                      onClick={() => check.mutate(s.id)}
+                      aria-label={`Check ${s.name} again`}
+                    >
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden />
                     </Button>
-                    <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(s)} aria-label={`${s.active ? "Deactivate" : "Activate"} ${s.name}`}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={toggle.isPending}
+                      onClick={() => toggle.mutate(s)}
+                      aria-label={`${s.active ? "Deactivate" : "Activate"} ${s.name}`}
+                    >
                       {s.active ? "Deactivate" : "Activate"}
                     </Button>
                   </Td>
@@ -191,7 +238,13 @@ function SourcesCard({ slug }: { slug: string }) {
 
 function TermsBadge({ source }: { source: TargetSource }) {
   const badge =
-    source.termsStatus === "restricted" ? <Badge tone="bad">Prohibits collection</Badge> : source.termsStatus === "allowed" ? <Badge tone="good">Cleared</Badge> : <Badge tone="warn">Not reviewed</Badge>;
+    source.termsStatus === "restricted" ? (
+      <Badge tone="bad">Prohibits collection</Badge>
+    ) : source.termsStatus === "allowed" ? (
+      <Badge tone="good">Cleared</Badge>
+    ) : (
+      <Badge tone="warn">Not reviewed</Badge>
+    );
   return source.termsUrl ? (
     <a href={source.termsUrl} target="_blank" rel="noreferrer" title="Open the site's terms">
       {badge}
@@ -204,7 +257,8 @@ function TermsBadge({ source }: { source: TargetSource }) {
 function TermsForm({ source, onDone }: { source: TargetSource; onDone: () => void }) {
   const [note, setNote] = useState("");
   const save = useMutation({
-    mutationFn: (status: "allowed" | "restricted") => api<TargetSource>("PUT", `/v1/target-sources/${source.id}/terms`, { body: { status, note } }),
+    mutationFn: (status: "allowed" | "restricted") =>
+      api<TargetSource>("PUT", `/v1/target-sources/${source.id}/terms`, { body: { status, note } }),
     onSuccess: onDone,
   });
   return (
@@ -219,7 +273,12 @@ function TermsForm({ source, onDone }: { source: TargetSource; onDone: () => voi
           Clear it
         </Button>
         {source.termsStatus === "restricted" ? null : (
-          <Button size="sm" variant="secondary" disabled={save.isPending} onClick={() => save.mutate("restricted")}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={save.isPending}
+            onClick={() => save.mutate("restricted")}
+          >
             Mark prohibited
           </Button>
         )}
@@ -230,7 +289,8 @@ function TermsForm({ source, onDone }: { source: TargetSource; onDone: () => voi
 
 function AddSource({ slug, onDone }: { slug: string; onDone: () => void }) {
   const [v, setV] = useState({ name: "", url: "", kind: "employer", companyDomain: "", locations: "" });
-  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }));
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) =>
+    setV((s) => ({ ...s, [k]: e.target.value }));
   const employer = v.kind === "employer";
   const save = useMutation({
     mutationFn: () =>
@@ -241,7 +301,10 @@ function AddSource({ slug, onDone }: { slug: string; onDone: () => void }) {
           kind: v.kind,
           companyName: employer ? v.name : null,
           companyDomain: (employer && v.companyDomain.trim()) || null,
-          locations: v.locations.split("\n").map((l) => l.trim()).filter(Boolean),
+          locations: v.locations
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean),
         },
       }),
     onSuccess: onDone,
@@ -259,7 +322,13 @@ function AddSource({ slug, onDone }: { slug: string; onDone: () => void }) {
         </label>
         <label className="text-sm">
           Careers page or job board address
-          <input required value={v.url} onChange={set("url")} placeholder="https://careers.example.com" className={field} />
+          <input
+            required
+            value={v.url}
+            onChange={set("url")}
+            placeholder="https://careers.example.com"
+            className={field}
+          />
         </label>
         <label className="text-sm">
           Type
@@ -271,12 +340,22 @@ function AddSource({ slug, onDone }: { slug: string; onDone: () => void }) {
         {employer ? (
           <label className="text-sm">
             Company website
-            <input value={v.companyDomain} onChange={set("companyDomain")} placeholder="example.com" className={field} />
+            <input
+              value={v.companyDomain}
+              onChange={set("companyDomain")}
+              placeholder="example.com"
+              className={field}
+            />
           </label>
         ) : null}
         <label className="text-sm md:col-span-2">
           Only these states or cities (one per line; empty = all of the US)
-          <textarea rows={2} value={v.locations} onChange={set("locations")} className="w-full rounded-md border border-slate-300 bg-white p-2 text-sm" />
+          <textarea
+            rows={2}
+            value={v.locations}
+            onChange={set("locations")}
+            className="w-full rounded-md border border-slate-300 bg-white p-2 text-sm"
+          />
         </label>
       </div>
       <Problem error={save.error} />
@@ -290,7 +369,8 @@ function AddSource({ slug, onDone }: { slug: string; onDone: () => void }) {
 function RunsCard({ slug }: { slug: string }) {
   const runs = useQuery({
     queryKey: ["directed-runs", slug],
-    queryFn: () => api<Paginated<DirectedRun>>("GET", "/v1/directed-runs", { query: { projectSlug: slug, pageSize: 20 } }),
+    queryFn: () =>
+      api<Paginated<DirectedRun>>("GET", "/v1/directed-runs", { query: { projectSlug: slug, pageSize: 20 } }),
     refetchInterval: (q) => (q.state.data?.data.some((r) => ACTIVE.has(r.status)) ? 3000 : false),
   });
   return (
@@ -325,22 +405,32 @@ function RunsCard({ slug }: { slug: string }) {
                 <tr key={r.id}>
                   <Td className="whitespace-nowrap">
                     {formatDateTime(r.createdAt)}
-                    <p className="text-xs text-slate-500">{r.trigger === "schedule" ? "Scheduled" : (r.requestedBy ?? "Manual")}</p>
+                    <p className="text-xs text-slate-500">
+                      {r.trigger === "schedule" ? "Scheduled" : (r.requestedBy ?? "Manual")}
+                    </p>
                   </Td>
                   <Td>
-                    <Link to="/job-postings" search={{ source: r.sourceId }} className="text-brand-700 hover:underline">
+                    <Link
+                      to="/job-postings"
+                      search={{ source: r.sourceId }}
+                      className="text-brand-700 hover:underline"
+                    >
                       {r.sourceName}
                     </Link>
                   </Td>
                   <Td className="max-w-xs">
                     <StatusBadge value={r.status} />
-                    {(r.error ?? r.note) ? <p className="mt-1 text-xs text-slate-500">{r.error ?? r.note}</p> : null}
+                    {(r.error ?? r.note) ? (
+                      <p className="mt-1 text-xs text-slate-500">{r.error ?? r.note}</p>
+                    ) : null}
                   </Td>
                   <Td className="font-medium">{r.fresh}</Td>
                   <Td>{r.undated}</Td>
                   <Td>{r.stale}</Td>
                   <Td>{r.notRelevant}</Td>
-                  <Td title={`${r.unchanged} already read, ${r.blockedRobots} blocked by robots.txt`}>{r.pagesFetched + r.apiRequests}</Td>
+                  <Td title={`${r.unchanged} already read, ${r.blockedRobots} blocked by robots.txt`}>
+                    {r.pagesFetched + r.apiRequests}
+                  </Td>
                   <Td>{formatDuration(r.startedAt, r.finishedAt)}</Td>
                 </tr>
               ))}

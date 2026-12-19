@@ -7,6 +7,7 @@ import type { JobPostingFoundPayload } from "@domains/discovery";
 import { JobPostingsService } from "@domains/jobs";
 import { ProjectsService } from "@domains/projects";
 import { JobSourceRegistry } from "../../src/domains/discovery/adapters/job-source.registry";
+import { JobSourceDetector } from "../../src/domains/discovery/services/job-source-detector.service";
 import {
   DIRECTED_RUN_REPOSITORY,
   TARGET_SOURCE_REPOSITORY,
@@ -49,6 +50,7 @@ describe("Directed searches and job postings (e2e)", () => {
     const survey = new SourceSurveyService(
       get(JobSourceRegistry),
       get(PoliteFetchService),
+      new JobSourceDetector(get(PoliteFetchService)),
       get(ProjectsService),
     );
     await svc.applySurvey(id, await survey.survey(await svc.require(id)));
@@ -159,9 +161,11 @@ describe("Directed searches and job postings (e2e)", () => {
     });
 
     const fresh = await list();
+    // The undated one counts as fresh for a week from when it was first seen (owner, 2026-12-18).
     expect(fresh.data.map((j) => [j.title, j.postedOn])).toEqual([
       ["Warehouse Associate", "2026-12-15"],
       ["Forklift Operator - Warehouse", "2026-12-09"],
+      ["Warehouse Picker", null],
     ]);
     expect(fresh.data[0]).toMatchObject({
       companyName: "DHL",
@@ -171,25 +175,28 @@ describe("Directed searches and job postings (e2e)", () => {
       freshness: "fresh",
       companyId: null,
     });
-    expect(await list("&freshness=undated")).toMatchObject({
-      meta: { total: 1 },
-      data: [{ postedOn: null, sourceUpdatedOn: "2026-12-15" }],
+    expect(fresh.data[2]).toMatchObject({
+      postedOn: null,
+      sourceUpdatedOn: "2026-12-15",
+      freshness: "fresh",
     });
+    expect((await list("&freshness=undated")).meta.total).toBe(0);
     for (const [q, n] of [
       ["&freshness=all", 3],
       ["&hasContact=true", 1],
-      ["&hasContact=false", 1],
+      ["&hasContact=false", 2],
       ["&location=dallas", 1],
-      ["&location=TX", 2],
-      ["&company=dhl", 2],
+      ["&location=TX", 3],
+      ["&company=dhl", 3],
       ["&q=forklift", 1],
-      [`&sourceId=${s.id}`, 2],
+      [`&sourceId=${s.id}`, 3],
       ["&freshness=stale", 0],
     ] as const)
       expect([q, (await list(q)).meta.total]).toEqual([q, n]);
 
     now = new Date("2026-12-16T18:00:00Z");
-    expect((await list()).meta.total).toBe(1);
+    // Forklift (Dec 9) has aged out; the undated one is still within a week of being first seen.
+    expect((await list()).meta.total).toBe(2);
     expect((await list("&freshness=stale")).meta.total).toBe(1);
     expect(
       (await call("get", `/job-postings/${fresh.data[1].id as string}`).expect(200)).body.freshness,

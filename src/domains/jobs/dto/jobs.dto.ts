@@ -11,8 +11,12 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
+import { JOB_ORIGINS, type JobOrigin } from "../domain/job-posting.js";
 
 const FRESHNESS = ["fresh", "undated", "stale", "all"] as const;
+/** A registrable domain as companies store it: lowercase labels, no scheme or path. */
+const DOMAIN = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const SLUG = /^[a-z0-9-]+$/;
 
 export class ListJobPostingsQuery {
   @IsString() @Matches(/^[a-z0-9-]+$/) projectSlug!: string;
@@ -33,10 +37,40 @@ export class ListJobPostingsQuery {
   @IsBoolean()
   hasContact?: boolean;
   @IsOptional() @IsIn(["found", "none", "pending"]) hiringContact?: "found" | "none" | "pending";
+  @IsOptional() @IsIn(JOB_ORIGINS) origin?: JobOrigin;
+  @IsOptional() @Matches(DOMAIN) companyDomain?: string;
+  @IsOptional() @IsIn(["open", "closed", "all"]) status?: "open" | "closed" | "all";
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
 }
 
 export class FindHiringContactsBody {
   @IsString() @Matches(/^[a-z0-9-]+$/) projectSlug!: string;
+}
+
+export class CompanyJobsQuery {
+  @IsString() @Matches(SLUG) projectSlug!: string;
+  @IsString() @Matches(DOMAIN, { message: "domain must be a domain like example.com" }) domain!: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+}
+
+export class CompanyDomainQuery {
+  @IsString() @Matches(DOMAIN, { message: "domain must be a domain like example.com" }) domain!: string;
+}
+
+export class ReadCompanyJobsBody {
+  @IsString() @Matches(SLUG) projectSlug!: string;
+  @IsString() @Matches(DOMAIN, { message: "domain must be a domain like example.com" }) domain!: string;
+}
+
+export class ReadProjectJobsBody {
+  @IsString() @Matches(SLUG) projectSlug!: string;
+}
+
+export class FindApolloJobsBody {
+  @IsString() @Matches(SLUG) projectSlug!: string;
+  @IsString() @Matches(DOMAIN, { message: "domain must be a domain like example.com" }) domain!: string;
+  /** The credits the admin was shown and agreed to; must equal the current estimate. */
+  @IsInt() @Min(0) @Max(100) confirmCredits!: number;
 }

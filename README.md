@@ -54,7 +54,9 @@ Every step that talks to the outside world runs in the **worker**, from a queue,
 | 5.4 | Outreach campaigns, approval queue, call list, A/B test, unsubscribe and media-kit links | Done |
 | 5.5 | Sending through each sender's Gmail, replies, bounces, auto-pause; security headers and spend caps | Done (go-live checklist in plan.md) |
 | 5.6 | Automatic mode (super admin, after 25 human-approved sends; off by anyone at once), daily summary email to each sender | Done |
-| 5.7 | Reporting, search and exports | Next |
+| 5.7a | Every search resolves to warehouse jobs tied to an employer: company sites' careers pages and any job board they link to, job-board search results and directed board postings (employer found, then crawled); Apollo's job list on request at a confirmed cost; undated jobs fresh for 7 days from first sight | Done |
+| 5.7b–c | Company-first screens with contacts, choosing recipients from the company list | Next |
+| 5.8 | Reporting, search and exports | Planned |
 | 6–10 | Sales pipelines (kanban), imports, connectors to project websites, more enrichment | Planned |
 
 The full plan, with acceptance criteria for every task, is in [`docs/plan.md`](./docs/plan.md).
@@ -177,6 +179,7 @@ The worker runs these queues (in Redis, prefixed by `QUEUE_PREFIX`). Each job re
 | `site-crawls` | One site per job, one request at a time per domain, robots.txt first |
 | `directed-searches` | One target source per job, at most `max_pages_per_directed_run` pages |
 | `hiring-contacts` | One posting's hiring-contact lookup (Apollo calls are cached and capped per month) |
+| `company-jobs` | One crawled site's jobs (careers page, its job pages, any job board it links to), or one job-board search result's (each job tied to its employer); robots.txt and pacing through the crawler's fetcher |
 | `extraction-backfill` | Re-reads stored pages |
 | `outreach-drafts` | Creates a campaign's drafts and call list (one job per request); every 30 minutes, one job per campaign in automatic mode |
 | `outreach-send` | A tick every minute picks what may be sent now; one job per draft sends it through Gmail; a tick every 15 minutes sends each sender's daily summary once, after 17:00 |

@@ -7,7 +7,7 @@ import { SEARCH_HTTP_FETCH } from "../discovery.tokens.js";
 import type { TargetSource } from "../domain/target-source.js";
 import { FakeJobSourceAdapter } from "./fake-job-source.adapter.js";
 import { JibeAdapter } from "./jibe.adapter.js";
-import { AtsFeedAdapter, JoobleAdapter } from "./job-api.adapters.js";
+import { AtsFeedAdapter, JoobleAdapter, WorkdayAdapter } from "./job-api.adapters.js";
 import { JobPagesAdapter } from "./job-pages.adapter.js";
 import { JobSourceError, type JobSourceAdapter } from "./job-source.port.js";
 import type { HttpFetch } from "./search-provider.port.js";
@@ -46,6 +46,8 @@ export class JobSourceRegistry {
         if (!key) throw new JobSourceError(`${cfg.api_key_env} is not set`);
         return new JoobleAdapter(adapter, key, this.fetchFn);
       }
+      case "workday":
+        return new WorkdayAdapter(adapter, this.fetchFn);
       default:
         return new AtsFeedAdapter(adapter, this.fetchFn);
     }

@@ -2,20 +2,22 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 import { NotFoundError } from "@core/error";
 import { paginate, toPagination, type PaginatedResult } from "@core/types";
 import { SuppressionsService, type SuppressionKind } from "@domains/compliance";
-import { freshWindow, type FreshWindow, type JobPostingFoundPayload } from "@domains/discovery";
+import type { JobPostingFoundPayload } from "@domains/discovery";
 import { LeadsService } from "@domains/leads";
 import { ProjectsService } from "@domains/projects";
 import {
   freshnessIn,
+  jobWindow,
   type JobPosting,
   type JobPostingFilter,
   type JobPostingView,
+  type JobWindow,
 } from "../domain/job-posting.js";
 import { HIRING_CONTACT_REPOSITORY, JOB_POSTING_REPOSITORY, JOBS_CLOCK } from "../jobs.tokens.js";
 import { HiringContactRepository } from "../repositories/hiring-contact.repository.js";
-import { JobPostingRepository } from "../repositories/job-posting.repository.js";
+import { JobPostingRepository, type JobPostingDraft } from "../repositories/job-posting.repository.js";
 
-/** Openings found by directed searches: stored once each, with freshness worked out on every read. */
+/** Openings from directed searches, company sites, job boards and Apollo: stored once each, freshness worked out on read. */
 @Injectable()
 export class JobPostingsService {
   constructor(
@@ -27,18 +29,29 @@ export class JobPostingsService {
     @Optional() @Inject(JOBS_CLOCK) private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** Idempotent: the same posting found again updates its row. Suppressed contact details are never stored. */
-  async saveFound(p: JobPostingFoundPayload): Promise<string> {
+  /** A posting a directed search found. Idempotent: the same posting found again updates its row. */
+  saveFound(p: JobPostingFoundPayload): Promise<string> {
+    // The employer's website only helps find its domain; it isn't stored on the posting.
+    const { companyUrl: _companyUrl, ...posting } = p;
+    return this.save({ ...posting, origin: "directed" });
+  }
+
+  /** Stores one posting of any origin. Suppressed contact details are never stored. */
+  async save(d: JobPostingDraft): Promise<string> {
     const matcher = await this.suppressions.matcher();
-    const blocked = matcher.domainSuppressed(p.companyDomain);
+    const blocked = matcher.domainSuppressed(d.companyDomain);
     const allowed = (type: "email" | "phone", v: string | null) =>
       v !== null && !blocked && !matcher.matches(type, v) ? v : null;
-    const email = allowed("email", p.contactEmail);
-    const phone = allowed("phone", p.contactPhone);
+    const email = allowed("email", d.contactEmail);
+    const phone = allowed("phone", d.contactPhone);
     return this.postings.save(
-      { ...p, contactEmail: email, contactPhone: phone, contactName: email || phone ? p.contactName : null },
+      { ...d, contactEmail: email, contactPhone: phone, contactName: email || phone ? d.contactName : null },
       this.now(),
     );
+  }
+
+  closeMissing(q: Parameters<JobPostingRepository["closeMissing"]>[0]): Promise<number> {
+    return this.postings.closeMissing(q, this.now());
   }
 
   async list(
@@ -62,12 +75,12 @@ export class JobPostingsService {
     return this.postings.clearContact(kind, value);
   }
 
-  private async window(projectSlug: string): Promise<FreshWindow> {
+  private async window(projectSlug: string): Promise<JobWindow> {
     const { timezone, max_age_days } = (await this.projects.getConfig(projectSlug)).directed_searches;
-    return freshWindow(this.now(), timezone, max_age_days);
+    return jobWindow(this.now(), timezone, max_age_days);
   }
 
-  private async views(rows: JobPosting[], window: FreshWindow): Promise<JobPostingView[]> {
+  private async views(rows: JobPosting[], window: JobWindow): Promise<JobPostingView[]> {
     const domains = [...new Set(rows.map((r) => r.companyDomain).filter((d): d is string => d !== null))];
     const [ids, contacts] = await Promise.all([
       this.leads.companyIdsByDomain(domains),
@@ -75,7 +88,7 @@ export class JobPostingsService {
     ]);
     return rows.map((r) => ({
       ...r,
-      freshness: freshnessIn(r.postedOn, window),
+      freshness: freshnessIn(r, window),
       companyId: (r.companyDomain && ids.get(r.companyDomain)) || contacts.get(r.id)?.companyId || null,
       hiringContact: contacts.get(r.id) ?? null,
     }));

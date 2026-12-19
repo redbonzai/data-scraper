@@ -1,8 +1,15 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ProvidersConfigService, type Env } from "@core/config";
+import { ConflictError, ValidationError } from "@core/error";
 import { ApolloContactFinder } from "../adapters/apollo.adapter.js";
-import { EnrichmentError, type ContactFinder, type HttpFetch } from "../adapters/contact-finder.port.js";
+import {
+  EnrichmentError,
+  type ContactFinder,
+  type HttpFetch,
+  type OrganizationJob,
+  type ProviderOrganization,
+} from "../adapters/contact-finder.port.js";
 import { FakeContactFinder } from "../adapters/fake-contact-finder.js";
 import {
   locationTiers,
@@ -55,7 +62,30 @@ export interface EnrichmentUsage {
   byRun: { runId: string; credits: number }[];
 }
 
+/** What a paid action will cost before an admin confirms it (Decision 0018). */
+export interface CreditEstimate {
+  /** Credits the action will spend now (0 when everything it needs is already known). */
+  credits: number;
+  creditsPerMonth: number;
+  usedThisMonth: number;
+  remaining: number;
+  /** False when it can't run: provider off or not configured, company unknown, or past the monthly cap. */
+  available: boolean;
+  reason: string | null;
+  usingFake: boolean;
+}
+
+export interface CompanyJobsResult {
+  organization: ProviderOrganization | null;
+  jobs: OrganizationJob[];
+  credits: number;
+}
+
 const REVEAL_CACHE_DAYS = 180;
+/** An organization's Apollo id doesn't change; a company it doesn't know is asked again after this long. */
+const ORGANIZATION_CACHE_DAYS = 180;
+/** A job list fetched today is reused today: asking again would pay for the same list. */
+const ORGANIZATION_JOBS_CACHE_DAYS = 1;
 const DAY = 86_400_000;
 const monthStart = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 const where = (tier: string[]) => (tier.length ? `near ${tier[0].replace(/, US$/, "")}` : "anywhere");
@@ -114,6 +144,124 @@ export class EnrichmentService {
       monthStart: since,
       byRun: (await this.lookups.creditsByRunSince(provider, since)).slice(0, 20),
     };
+  }
+
+  /** Credits each paid action costs, from providers.yaml (Apollo's published prices). */
+  get creditPrices() {
+    return this.providers.config.enrichment.credit_prices;
+  }
+
+  /** What finding a company's jobs in Apollo will cost now. Free to call. */
+  async companyJobsEstimate(domain: string): Promise<CreditEstimate> {
+    const finder = this.finder();
+    const usage = await this.usage();
+    const base = {
+      creditsPerMonth: usage.creditsPerMonth,
+      usedThisMonth: usage.usedThisMonth,
+      remaining: usage.remaining,
+      usingFake: this.usingFake,
+    };
+    if (typeof finder === "string") return { ...base, credits: 0, available: false, reason: finder };
+    const key = domain.toLowerCase();
+    const org = await this.cachedOrganization(finder.provider, key);
+    if (org.known && org.value === null)
+      return { ...base, credits: 0, available: false, reason: `Apollo doesn't know ${key}` };
+    const prices = this.creditPrices;
+    const jobsCached =
+      org.known && org.value !== null && (await this.cachedJobs(finder.provider, org.value.id)) !== null;
+    const credits =
+      (org.known ? 0 : prices.organization_lookup) + (jobsCached ? 0 : prices.organization_jobs_page);
+    if (!this.usingFake && usage.usedThisMonth + credits > usage.creditsPerMonth)
+      return {
+        ...base,
+        credits,
+        available: false,
+        reason: `Monthly Apollo credit cap reached (${usage.usedThisMonth} of ${usage.creditsPerMonth} used)`,
+      };
+    return { ...base, credits, available: true, reason: null };
+  }
+
+  /**
+   * Finds a company's jobs in Apollo. Spends credits only when the admin confirmed at least the current estimate:
+   * a different estimate means something changed since they looked (409), and the monthly cap is never passed.
+   */
+  async companyJobs(domain: string, confirmedCredits: number): Promise<CompanyJobsResult> {
+    const estimate = await this.companyJobsEstimate(domain);
+    if (!estimate.available) throw new ValidationError(estimate.reason ?? "Apollo can't be used right now");
+    if (confirmedCredits !== estimate.credits)
+      throw new ConflictError(
+        `This now costs ${estimate.credits} Apollo credit${estimate.credits === 1 ? "" : "s"}; confirm again`,
+      );
+    const finder = this.finder() as ContactFinder;
+    const key = domain.toLowerCase();
+    let credits = 0;
+    try {
+      let org = await this.cachedOrganization(finder.provider, key);
+      if (!org.known) {
+        const value = await finder.organizationByDomain(key);
+        const spent = value ? this.creditPrices.organization_lookup : 0;
+        credits += spent;
+        await this.lookups.record(
+          {
+            provider: finder.provider,
+            kind: "organization",
+            key,
+            result: value,
+            credits: spent,
+            runId: null,
+          },
+          this.now(),
+        );
+        org = { known: true, value };
+      }
+      if (!org.value) return { organization: null, jobs: [], credits };
+      let jobs = await this.cachedJobs(finder.provider, org.value.id);
+      if (jobs === null) {
+        jobs = await finder.organizationJobs(org.value.id);
+        const spent = this.creditPrices.organization_jobs_page;
+        credits += spent;
+        await this.lookups.record(
+          {
+            provider: finder.provider,
+            kind: "organization_jobs",
+            key: org.value.id,
+            result: jobs,
+            credits: spent,
+            runId: null,
+          },
+          this.now(),
+        );
+      }
+      return { organization: org.value, jobs, credits };
+    } catch (err) {
+      if (err instanceof EnrichmentError) throw new ValidationError(`Apollo: ${err.message}`);
+      throw err;
+    }
+  }
+
+  private async cachedOrganization(
+    provider: string,
+    domain: string,
+  ): Promise<{ known: boolean; value: ProviderOrganization | null }> {
+    const hit = await this.lookups.findSince(
+      provider,
+      "organization",
+      domain,
+      new Date(this.now().getTime() - ORGANIZATION_CACHE_DAYS * DAY),
+    );
+    return hit
+      ? { known: true, value: hit.result as ProviderOrganization | null }
+      : { known: false, value: null };
+  }
+
+  private async cachedJobs(provider: string, organizationId: string): Promise<OrganizationJob[] | null> {
+    const hit = await this.lookups.findSince(
+      provider,
+      "organization_jobs",
+      organizationId,
+      new Date(this.now().getTime() - ORGANIZATION_JOBS_CACHE_DAYS * DAY),
+    );
+    return hit ? (hit.result as OrganizationJob[]) : null;
   }
 
   async findHiringPerson(q: HiringPersonQuery): Promise<HiringPersonResult> {

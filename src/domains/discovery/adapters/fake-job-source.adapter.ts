@@ -4,7 +4,8 @@ import type { JobSourceAdapter, JobSourceContext, JobSourceItem } from "./job-so
 /**
  * Deterministic offline source for tests and local demos (SEARCH_FAKE=true; refused in production): one opening
  * posted today, one on the first day of the window, one the day before it, one undated, one in Canada and one that
- * is not a warehouse job. URLs use the reserved .test TLD.
+ * is not a warehouse job. Each names its employer's website, as real job boards often do. URLs use the reserved .test
+ * TLD.
  */
 export class FakeJobSourceAdapter implements JobSourceAdapter {
   readonly type = "fake" as const;
@@ -19,6 +20,7 @@ export class FakeJobSourceAdapter implements JobSourceAdapter {
     const before = new Date(`${ctx.window.from}T00:00:00Z`);
     before.setUTCDate(before.getUTCDate() - 1);
     const company = this.companyName ?? "Acme Distribution";
+    const companyUrl = `https://${company.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.test/`;
     const job = (n: number, title: string, o: Partial<RawPosting>): RawPosting => ({
       externalId: `${slug}-${n}`,
       url: `https://${slug}.test/jobs/${n}`,
@@ -31,6 +33,7 @@ export class FakeJobSourceAdapter implements JobSourceAdapter {
       updated: null,
       employmentType: "FULL_TIME",
       text: "Load and unload trucks in our warehouse and distribution center.",
+      companyUrl,
       ...o,
     });
     const jobs = [

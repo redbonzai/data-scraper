@@ -102,7 +102,8 @@ describe("Hiring contacts and enrichment usage (e2e, fake Apollo)", () => {
         .send({ projectSlug: "warehousejobs" })
         .expect(202)
     ).body;
-    expect(res).toEqual({ queued: 1 });
+    // The dated one from this week, and the undated one first seen today (owner, 2026-12-18).
+    expect(res).toEqual({ queued: 2 });
     await http()
       .post("/api/v1/job-postings/hiring-contacts")
       .set("Cookie", admin)

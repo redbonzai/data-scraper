@@ -17,6 +17,14 @@ export function pageFetched(p: PageFetchedPayload, at: Date): DomainEvent<PageFe
   return createDomainEvent(PAGE_FETCHED, "Site", p.siteId, p, at);
 }
 
+export const SITE_CRAWLED = "SiteCrawled";
+/** A crawl finished with at least the home page stored. Its pages are already recorded (PageFetched each). */
+export type SiteCrawledPayload = { siteId: string; domain: string; pagesFetched: number };
+
+export function siteCrawled(p: SiteCrawledPayload, at: Date): DomainEvent<SiteCrawledPayload> {
+  return createDomainEvent(SITE_CRAWLED, "Site", p.siteId, p, at);
+}
+
 export const SITE_BLOCKED = "SiteBlocked";
 export type SiteBlockedPayload = { siteId: string; domain: string; reason: string };
 

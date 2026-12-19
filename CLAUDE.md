@@ -154,6 +154,9 @@ Full design: [`docs/agent/analysis/domain-design.md`](./docs/agent/analysis/doma
 - Every email carries the footer the template cannot remove: sender, postal address, reason, one-click unsubscribe. An unsubscribe takes effect before the next draft.
 - LLM-written text is untrusted: it is checked (`acceptParagraph`) and falls back to the template; it may only state facts from the posting and the campaign's sales copy.
 - A person places every phone call. Nothing dials automatically.
+- Every Apollo spend an admin starts goes through a free estimate and a confirmed amount (`EnrichmentService.companyJobsEstimate` / `companyJobs`): the server refuses a confirmation that differs from the current estimate (409) or would pass `credits_per_month`, records each call's credits in `enrichment_lookups`, and the action is audited. New paid actions follow the same pattern; prices live in `enrichment.credit_prices`, never in code (Decision 0018).
+- Every search must resolve to warehouse jobs tied to an employer website (Decision 0018 addendum). No job board is excluded by name except LinkedIn and social networks: any board is read through its published listing API when it has one, otherwise through `JobSourceDetector` and its pages, always through `PoliteFetchService` (robots.txt, pacing) and within the per-read limits. A job whose employer website can't be found is not kept; say how many were skipped and why.
+- A job with no posted date counts as fresh for `max_age_days` from `firstSeenAt` (`jobWindow` / `freshWhere`); use those, never `postedOn` alone, when selecting fresh jobs.
 
 ---
 

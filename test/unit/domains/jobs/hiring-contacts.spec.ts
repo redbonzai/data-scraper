@@ -20,6 +20,8 @@ const posting = (o: Partial<JobPosting> = {}): JobPosting => ({
   projectSlug: "warehousejobs",
   sourceId: "s1",
   sourceName: "H-E-B",
+  origin: "directed",
+  closedAt: null,
   externalId: "e1",
   url: "https://careers.heb.com/job/1",
   title: "Warehouse Associate",
@@ -319,7 +321,7 @@ describe("HiringContactsService", () => {
     expect(await svc.enqueueFresh("warehousejobs")).toEqual({ queued: 2 });
     expect(contacts.freshNeedingContact).toHaveBeenCalledWith(
       "warehousejobs",
-      { from: "2026-12-09", to: "2026-12-15" },
+      { from: "2026-12-09", to: "2026-12-15", firstSeenSince: new Date("2026-12-08T18:00:00Z") },
       new Date("2026-11-15T18:00:00Z"),
       500,
     );

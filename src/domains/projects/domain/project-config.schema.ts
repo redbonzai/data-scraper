@@ -62,8 +62,9 @@ const httpUrl = z.url({ protocol: /^https?$/ });
 const board = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/, "must be the board or company id from the URL");
 
 /**
- * How a target source is read (Decision 0014). `jooble`, `greenhouse`, `lever` and `smartrecruiters` are published
- * APIs; `jibe` and `job_pages` read the source's own public careers site through the robots-aware fetcher.
+ * How a target source is read (Decision 0014). `jooble`, `greenhouse`, `lever`, `smartrecruiters`, `ashby` and
+ * `workday` are published listing APIs; `jibe` and `job_pages` read the source's own public careers site through the
+ * robots-aware fetcher.
  */
 export const jobAdapterSchema = z.discriminatedUnion("type", [
   z
@@ -87,6 +88,19 @@ export const jobAdapterSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("greenhouse"), board }).strict(),
   z.object({ type: z.literal("lever"), board }).strict(),
   z.object({ type: z.literal("smartrecruiters"), board }).strict(),
+  z.object({ type: z.literal("ashby"), board }).strict(),
+  z
+    .object({
+      type: z.literal("workday"),
+      /** e.g. acme.wd5.myworkdayjobs.com */
+      host: z
+        .string()
+        .regex(/^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com$/, "must be <tenant>.wd<N>.myworkdayjobs.com"),
+      tenant: board,
+      /** The career site's name in the URL, e.g. "External". */
+      site: board,
+    })
+    .strict(),
 ]);
 export type JobAdapterConfig = z.infer<typeof jobAdapterSchema>;
 

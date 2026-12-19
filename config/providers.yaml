@@ -35,6 +35,11 @@ enrichment:
     provider: apollo
     cache_days: 30                # people searches and resolved contacts are reused for this long
     max_reveals_per_posting: 2    # credits spent on one posting at most (unverified emails are skipped)
+  credit_prices:                  # Apollo's published API prices (docs.apollo.io/docs/api-pricing, 2026-12-18); shown before every confirmed spend
+    email_reveal: 1               # a verified work email
+    phone_reveal: 8               # charged only when a number is found
+    organization_lookup: 1        # Apollo's company id, needed once per company for its job list
+    organization_jobs_page: 1     # a company's job list (one page holds them all)
 llm_extraction:
   enabled: true
   provider: anthropic
@@ -82,3 +87,9 @@ crawler:
   site_concurrency: 4
   max_retries: 4
   backoff_base_ms: 60000          # 1 min, 2, 4, 8 … on 429/503/timeouts
+  company_jobs:                   # Task 5.7a: read each crawled company's jobs (careers page, its job pages, any job board it links to)
+    enabled: true
+    max_job_pages: 25             # job pages on the company's own site opened per read
+    max_board_requests: 10        # result pages per job board (Workday pages hold 20 jobs, the others all of them)
+    max_boards: 5                 # job boards on other sites read per company: any board its careers links point at
+    concurrency: 2

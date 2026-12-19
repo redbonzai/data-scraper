@@ -48,21 +48,12 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "enabled",
-              "api_key_env",
-              "max_qps",
-              "monthly_budget_usd",
-              "cost_per_credit_usd"
-            ],
+            "required": ["enabled", "api_key_env", "max_qps", "monthly_budget_usd", "cost_per_credit_usd"],
             "additionalProperties": false
           }
         }
       },
-      "required": [
-        "default",
-        "providers"
-      ],
+      "required": ["default", "providers"],
       "additionalProperties": false
     },
     "discovery": {
@@ -121,18 +112,11 @@
               "maximum": 9007199254740991
             }
           },
-          "required": [
-            "enabled",
-            "api_key_env",
-            "max_requests_per_day",
-            "max_requests_per_run"
-          ],
+          "required": ["enabled", "api_key_env", "max_requests_per_day", "max_requests_per_run"],
           "additionalProperties": false
         }
       },
-      "required": [
-        "jooble"
-      ],
+      "required": ["jooble"],
       "additionalProperties": false
     },
     "enrichment": {
@@ -159,11 +143,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": [
-              "enabled",
-              "api_key_env",
-              "credits_per_month"
-            ],
+            "required": ["enabled", "api_key_env", "credits_per_month"],
             "additionalProperties": false
           }
         },
@@ -171,19 +151,13 @@
           "type": "object",
           "properties": {
             "provider": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "enabled": {
               "type": "boolean"
             }
           },
-          "required": [
-            "provider",
-            "enabled"
-          ],
+          "required": ["provider", "enabled"],
           "additionalProperties": false
         },
         "hiring_contacts": {
@@ -208,18 +182,44 @@
               "maximum": 5
             }
           },
-          "required": [
-            "provider",
-            "cache_days",
-            "max_reveals_per_posting"
-          ],
+          "required": ["provider", "cache_days", "max_reveals_per_posting"],
+          "additionalProperties": false
+        },
+        "credit_prices": {
+          "default": {
+            "email_reveal": 1,
+            "phone_reveal": 8,
+            "organization_lookup": 1,
+            "organization_jobs_page": 1
+          },
+          "type": "object",
+          "properties": {
+            "email_reveal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "phone_reveal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "organization_lookup": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "organization_jobs_page": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": ["email_reveal", "phone_reveal", "organization_lookup", "organization_jobs_page"],
           "additionalProperties": false
         }
       },
-      "required": [
-        "providers",
-        "email_verification"
-      ],
+      "required": ["providers", "email_verification"],
       "additionalProperties": false
     },
     "llm_extraction": {
@@ -230,9 +230,7 @@
         },
         "provider": {
           "type": "string",
-          "enum": [
-            "anthropic"
-          ]
+          "enum": ["anthropic"]
         },
         "model_env": {
           "type": "string",
@@ -300,38 +298,23 @@
               "const": true
             }
           },
-          "required": [
-            "enabled",
-            "api_key_env",
-            "server_prefix_env",
-            "opted_in_only"
-          ],
+          "required": ["enabled", "api_key_env", "server_prefix_env", "opted_in_only"],
           "additionalProperties": false
         },
         "cold_email": {
           "type": "object",
           "properties": {
             "provider": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "enabled": {
               "type": "boolean"
             },
             "sending_domain": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "provider",
-            "enabled",
-            "sending_domain"
-          ],
+          "required": ["provider", "enabled", "sending_domain"],
           "additionalProperties": false
         },
         "gmail": {
@@ -409,17 +392,11 @@
               "maximum": 1440
             }
           },
-          "required": [
-            "min_approved_sends",
-            "draft_every_minutes"
-          ],
+          "required": ["min_approved_sends", "draft_every_minutes"],
           "additionalProperties": false
         }
       },
-      "required": [
-        "mailchimp",
-        "cold_email"
-      ],
+      "required": ["mailchimp", "cold_email"],
       "additionalProperties": false
     },
     "google": {
@@ -438,11 +415,7 @@
           "pattern": "^[A-Z][A-Z0-9_]*$"
         }
       },
-      "required": [
-        "oauth_client_id_env",
-        "oauth_client_secret_env",
-        "sheets_service_account_env"
-      ],
+      "required": ["oauth_client_id_env", "oauth_client_secret_env", "sheets_service_account_env"],
       "additionalProperties": false
     },
     "auth": {
@@ -518,11 +491,7 @@
         },
         "render_js": {
           "type": "string",
-          "enum": [
-            "auto",
-            "never",
-            "always"
-          ]
+          "enum": ["auto", "never", "always"]
         },
         "max_pages_per_site": {
           "type": "integer",
@@ -548,6 +517,44 @@
           "type": "integer",
           "minimum": 1000,
           "maximum": 9007199254740991
+        },
+        "company_jobs": {
+          "default": {
+            "enabled": true,
+            "max_job_pages": 25,
+            "max_board_requests": 10,
+            "max_boards": 5,
+            "concurrency": 2
+          },
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_job_pages": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 200
+            },
+            "max_board_requests": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "max_boards": {
+              "default": 5,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            },
+            "concurrency": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": ["enabled", "max_job_pages", "max_board_requests", "concurrency"],
+          "additionalProperties": false
         }
       },
       "required": [

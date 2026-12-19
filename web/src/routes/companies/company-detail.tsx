@@ -8,10 +8,21 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { api } from "@/lib/api-client";
 import { formatAddress, formatDateTime, formatPercent, formatPhone, SEGMENT_LABELS } from "@/lib/format";
 import type { Company, ContactPoint } from "@/lib/types";
+import { CompanyJobsCard } from "./company-jobs";
 
 function PointValue({ p }: { p: ContactPoint }) {
-  if (p.type === "email") return <a href={`mailto:${p.value}`} className="hover:underline">{p.value}</a>;
-  if (p.type === "phone") return <a href={`tel:${p.value}`} className="hover:underline">{formatPhone(p.value)}</a>;
+  if (p.type === "email")
+    return (
+      <a href={`mailto:${p.value}`} className="hover:underline">
+        {p.value}
+      </a>
+    );
+  if (p.type === "phone")
+    return (
+      <a href={`tel:${p.value}`} className="hover:underline">
+        {formatPhone(p.value)}
+      </a>
+    );
   return (
     <a href={p.value} target="_blank" rel="noopener noreferrer" className="hover:underline">
       {p.value.replace(/^https:\/\//, "")}
@@ -20,7 +31,10 @@ function PointValue({ p }: { p: ContactPoint }) {
 }
 
 export function CompanyDetailPage({ id }: { id: string }) {
-  const company = useQuery({ queryKey: ["company", id], queryFn: () => api<Company>("GET", `/v1/companies/${id}`) });
+  const company = useQuery({
+    queryKey: ["company", id],
+    queryFn: () => api<Company>("GET", `/v1/companies/${id}`),
+  });
   if (company.isPending) return <LoadingState />;
   if (company.isError) return <ErrorState error={company.error} onRetry={() => void company.refetch()} />;
   const c = company.data;
@@ -38,7 +52,12 @@ export function CompanyDetailPage({ id }: { id: string }) {
           {c.hiring ? <Badge tone="good">hiring</Badge> : null}
         </h1>
         {c.domain ? (
-          <a href={`https://${c.domain}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:underline">
+          <a
+            href={`https://${c.domain}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-sm text-slate-600 hover:underline"
+          >
             {c.domain} <ExternalLink className="h-3 w-3" aria-hidden />
           </a>
         ) : null}
@@ -58,7 +77,10 @@ export function CompanyDetailPage({ id }: { id: string }) {
                 {c.personalData === "full" ? (
                   <Badge tone="good">kept ({c.region})</Badge>
                 ) : (
-                  <Badge tone="warn" title="Decision 0006: outside enabled regions only generic inboxes are kept">
+                  <Badge
+                    tone="warn"
+                    title="Decision 0006: outside enabled regions only generic inboxes are kept"
+                  >
                     generic inboxes only{c.region ? ` (${c.region})` : ""}
                   </Badge>
                 )}
@@ -75,6 +97,8 @@ export function CompanyDetailPage({ id }: { id: string }) {
           </dl>
         </CardContent>
       </Card>
+
+      {c.domain && c.projects.length ? <CompanyJobsCard domain={c.domain} projects={c.projects} /> : null}
 
       <Card>
         <CardHeader>
@@ -114,7 +138,12 @@ export function CompanyDetailPage({ id }: { id: string }) {
                           <>
                             {" "}
                             ·{" "}
-                            <a href={p.provenance[0].url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                            <a
+                              href={p.provenance[0].url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="hover:underline"
+                            >
                               source
                             </a>
                           </>
@@ -139,7 +168,9 @@ export function CompanyDetailPage({ id }: { id: string }) {
           <CardContent>
             {c.contacts.length === 0 ? (
               <EmptyState title="No named people">
-                {c.personalData === "full" ? "None were found on the site." : "Not kept for this region (generic inboxes only)."}
+                {c.personalData === "full"
+                  ? "None were found on the site."
+                  : "Not kept for this region (generic inboxes only)."}
               </EmptyState>
             ) : (
               <ul className="space-y-2 text-sm">
@@ -196,7 +227,9 @@ export function CompanyDetailPage({ id }: { id: string }) {
                   ) : (
                     h.roleTitle
                   )}
-                  <span className="whitespace-nowrap text-xs text-slate-500">last seen {formatDateTime(h.lastSeenAt)}</span>
+                  <span className="whitespace-nowrap text-xs text-slate-500">
+                    last seen {formatDateTime(h.lastSeenAt)}
+                  </span>
                 </li>
               ))}
             </ul>

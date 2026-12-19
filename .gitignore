@@ -20,6 +20,7 @@ db_data/
 .tmp/
 *.tgz
 .write-test
+.sync/
 
 # temporary sync archives from Claude
 .le-sync-*.tgz
