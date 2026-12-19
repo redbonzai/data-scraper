@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Env } from "@core/config";
@@ -36,5 +37,29 @@ export class OutreachLinksService {
 
   verify(purpose: LinkPurpose, token: string): string | null {
     return verifyLink(this.secret, purpose, token);
+  }
+
+  /** The admin app's address for a path (redirects after connecting a mailbox). */
+  appUrl(path: string): string {
+    return `${this.config.get("APP_BASE_URL", { infer: true }).replace(/\/+$/, "")}${path}`;
+  }
+
+  /** Signs a short-lived JSON payload (OAuth state cookie). Signed, not encrypted: it holds no secrets. */
+  signState(payload: Record<string, unknown>): string {
+    const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+    return `${body}.${createHmac("sha256", this.secret).update(`state:${body}`).digest("base64url")}`;
+  }
+
+  verifyState<T extends Record<string, unknown>>(value: string | undefined): T | null {
+    const [body, mac] = value?.split(".") ?? [];
+    if (!body || !mac) return null;
+    const expected = createHmac("sha256", this.secret).update(`state:${body}`).digest();
+    const given = Buffer.from(mac, "base64url");
+    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+    try {
+      return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T;
+    } catch {
+      return null;
+    }
   }
 }

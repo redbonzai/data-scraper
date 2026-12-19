@@ -200,9 +200,21 @@ export const projectConfigSchema = z
         postal_address: z.string().max(300).default(""),
         /** One email per contact per this many days, across campaigns. */
         recontact_days: z.number().int().min(7).max(365).default(30),
+        /** IANA time zone for campaign send windows and daily caps. */
+        timezone: z
+          .string()
+          .refine((tz) => {
+            try {
+              new Intl.DateTimeFormat("en-US", { timeZone: tz });
+              return true;
+            } catch {
+              return false;
+            }
+          }, "must be an IANA time zone, e.g. America/Chicago")
+          .default("America/Chicago"),
       })
       .strict()
-      .default({ senders: [], postal_address: "", recontact_days: 30 }),
+      .default({ senders: [], postal_address: "", recontact_days: 30, timezone: "America/Chicago" }),
     target_sources: z
       .array(targetSource)
       .default([])

@@ -18,7 +18,9 @@ import type { Call, Draft, NewDraft } from "@domains/outreach/domain/views";
 import type { OutreachRepository } from "@domains/outreach/repositories/outreach.repository";
 import { CallsService } from "@domains/outreach/services/calls.service";
 import { CampaignsService } from "@domains/outreach/services/campaigns.service";
+import type { DraftGenerationService } from "@domains/outreach/services/draft-generation.service";
 import { DraftsService } from "@domains/outreach/services/drafts.service";
+import type { SendingService } from "@domains/outreach/services/sending.service";
 import { OutreachLinksService } from "@domains/outreach/services/links.service";
 import { PublicLinksService } from "@domains/outreach/services/public-links.service";
 
@@ -60,13 +62,29 @@ const campaign = (o: Partial<Campaign> = {}): Campaign => ({
   status: "active",
   abTestActive: true,
   abWinner: null,
+  pausedReason: null,
+  generation: null,
   createdBy: null,
   createdAt: NOW,
   updatedAt: NOW,
   ...o,
 });
 
-const counts = { pending: 0, approved: 0, rejected: 0, sent: 0, cancelled: 0, calls: 0, callsDone: 0 };
+const counts = {
+  pending: 0,
+  approved: 0,
+  rejected: 0,
+  sending: 0,
+  sent: 0,
+  failed: 0,
+  cancelled: 0,
+  replied: 0,
+  bounced: 0,
+  unsubscribed: 0,
+  clicked: 0,
+  calls: 0,
+  callsDone: 0,
+};
 
 const links = () => {
   const config = mock<ConfigService<Env, true>>();
@@ -111,6 +129,8 @@ describe("CampaignsService", () => {
       status: _st,
       abTestActive: _a,
       abWinner: _w,
+      pausedReason: _pr,
+      generation: _g,
       createdBy: _c,
       createdAt: _ca,
       updatedAt: _u,
@@ -174,7 +194,7 @@ describe("CampaignsService", () => {
     projects.getConfig.mockResolvedValue(outreachCfg({ postal_address: " " }));
     await expect(svc.setStatus("c1", "active", null)).rejects.toThrow(ValidationError);
     await svc.setStatus("c1", "paused", null);
-    expect(repo.updateCampaign).toHaveBeenLastCalledWith("c1", { status: "paused" });
+    expect(repo.updateCampaign).toHaveBeenLastCalledWith("c1", { status: "paused", pausedReason: null });
     projects.getConfig.mockResolvedValue(outreachCfg());
     await svc.setStatus("c1", "active", "me");
     expect(audit.record).toHaveBeenLastCalledWith(
@@ -643,7 +663,9 @@ describe("outreach controllers", () => {
     const campaigns = mock<CampaignsService>();
     const drafts = mock<DraftsService>();
     const calls = mock<CallsService>();
-    const c = new CampaignsController(campaigns, drafts);
+    const generation = mock<DraftGenerationService>();
+    const sending = mock<SendingService>();
+    const c = new CampaignsController(campaigns, generation);
     const {
       id: _i,
       senderName: _s,
@@ -651,6 +673,8 @@ describe("outreach controllers", () => {
       status: _st,
       abTestActive: _a,
       abWinner: _w,
+      pausedReason: _pr,
+      generation: _g,
       createdBy: _c,
       createdAt: _ca,
       updatedAt: _u,
@@ -676,9 +700,11 @@ describe("outreach controllers", () => {
     await c.endAbTest("c1", { winner: "A" }, admin);
     expect(campaigns.setStatus).toHaveBeenCalledWith("c1", "paused", admin.email);
     expect(campaigns.endAbTest).toHaveBeenCalledWith("c1", "A", admin.email);
-    expect(drafts.generate).toHaveBeenCalledWith("c1", admin.email);
+    expect(generation.request).toHaveBeenCalledWith("c1", admin.email);
 
-    const d = new DraftsController(drafts, calls);
+    const d = new DraftsController(drafts, calls, sending);
+    await d.complaint("d1", admin);
+    expect(sending.recordComplaint).toHaveBeenCalledWith("d1", admin.email);
     await d.list({ status: "pending", page: 2 });
     expect(drafts.list).toHaveBeenCalledWith({ status: "pending" }, 2, undefined);
     await d.get("d1");

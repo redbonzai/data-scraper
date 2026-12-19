@@ -45,9 +45,9 @@ The deploy jobs use GitHub **environments** `production` and `production-web`; a
 
 1. New project with services **api** and **worker** (both from this repo, Dockerfile build), plus **Postgres** and **Redis**.
 2. api: config-as-code path `railway.json`; worker: `railway.worker.json` (starts `node dist/worker.js`).
-3. Variables on both services: `NODE_ENV=production`, `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `REDIS_URL=${{Redis.REDIS_URL}}`, `APP_BASE_URL=<VERCEL_APP_URL>`, `CORS_ORIGINS=<VERCEL_APP_URL>`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `SUPER_ADMIN_EMAILS`, `ADMIN_EMAIL_EXCEPTIONS`, `SERPER_API_KEY`, `S3_*` (production R2 bucket and token), and later `ANTHROPIC_API_KEY`.
+3. Variables on both services: `NODE_ENV=production`, `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `REDIS_URL=${{Redis.REDIS_URL}}`, `APP_BASE_URL=<VERCEL_APP_URL>`, `CORS_ORIGINS=<VERCEL_APP_URL>`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `SESSION_SECRET`, `SUPER_ADMIN_EMAILS`, `ADMIN_EMAIL_EXCEPTIONS`, `SERPER_API_KEY`, `S3_*` (production R2 bucket and token), `ANTHROPIC_API_KEY` and `EXTRACTION_MODEL`, `APOLLO_API_KEY`, `JOOBLE_API_KEY`, and `TOKEN_ENCRYPTION_KEY` (`openssl rand -base64 32`; the same value on both services; changing it means every mailbox connects again).
 4. Both services: `RUN_MIGRATIONS=false` (migrations run in the Deploy API workflow before the new code starts).
-5. Google Auth Platform → client → add redirect URI `<VERCEL_APP_URL>/api/v1/auth/google/callback`.
+5. Google Auth Platform → client → add the redirect URIs `<VERCEL_APP_URL>/api/v1/auth/google/callback` (sign-in) and `<VERCEL_APP_URL>/api/v1/outreach/mailboxes/google/callback` (mailboxes); Data Access → add the scopes `gmail.send` and `gmail.readonly`. Keep the audience *Internal* so the Gmail scopes need no Google verification.
 
 ## Deploying
 

@@ -61,6 +61,7 @@ outreach:                          # Task 5.4: one-to-one email (approved by a p
     - { email: support@warehousejobs.com, name: "WarehouseJobs.com Support" }
   postal_address: ""               # REQUIRED before any campaign can be activated: warehousejobs.com's physical mailing address
   recontact_days: 30
+  timezone: America/Chicago         # send windows and daily caps are in this time zone
 hiring_contacts:                   # Task 5.3: Apollo looks for these titles (most wanted first) near the job
   titles: [recruiter, talent acquisition, hr manager, human resources manager, hr business partner, staffing manager,
            warehouse manager, distribution center manager, operations manager, site manager]

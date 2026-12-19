@@ -41,9 +41,19 @@ llm_extraction:
   model_env: EXTRACTION_MODEL
   api_key_env: ANTHROPIC_API_KEY
   max_pages_per_company: 6
-  monthly_budget_usd: 50
+  monthly_budget_usd: 50          # checked before every Claude call (UTC calendar month); 0 = no calls
+  usd_per_million_input_tokens: 3 # the model's list prices, to estimate spend; update when EXTRACTION_MODEL changes
+  usd_per_million_output_tokens: 15
+  timeout_ms: 30000
 outreach:
   mailchimp: { enabled: false, api_key_env: MAILCHIMP_API_KEY, server_prefix_env: MAILCHIMP_SERVER_PREFIX, opted_in_only: true }   # Decision 0007
+  gmail:                          # Task 5.5, Decision 0016: approved drafts go out through each sender's own mailbox
+    enabled: false                # nothing is sent until this is true (after the test send, SPF/DKIM/DMARC)
+    per_mailbox_daily_cap: 400    # Google Workspace allows 2,000/day per user; stay well below
+    min_seconds_between_sends: 60 # at most one email a minute per mailbox
+    sync_every_minutes: 5         # how often replies and bounces are read
+    bounce_pause_rate: 0.05       # pause a campaign when bounces exceed 5% of sends …
+    bounce_pause_min_sent: 20     # … once it has sent at least this many
   cold_email: { provider: null, enabled: false, sending_domain: null }   # bulk cold email: never. One-to-one outreach is per project (outreach in projects/*.yaml, Decision 0013)
 google:
   oauth_client_id_env: GOOGLE_CLIENT_ID

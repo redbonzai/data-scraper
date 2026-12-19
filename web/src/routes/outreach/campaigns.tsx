@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { api, ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
 import { useMe } from "@/lib/auth";
-import type { GenerateDraftsResult, OutreachCampaign, OutreachCampaignInput, OutreachResults } from "@/lib/types";
+import type { OutreachCampaign, OutreachCampaignInput, OutreachGeneration, OutreachResults } from "@/lib/types";
 import { useProjectPicker } from "@/lib/use-project";
 
 const control = "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
@@ -36,6 +37,9 @@ export function Campaigns() {
     queryKey: ["outreach-campaigns", slug],
     queryFn: () => api<OutreachCampaign[]>("GET", "/v1/outreach/campaigns", { query: { projectSlug: slug! } }),
     enabled: !!slug,
+    // While drafts are being created in the background, check every few seconds for the result.
+    refetchInterval: (q) =>
+      q.state.data?.some((c) => c.generation?.status === "queued" || c.generation?.status === "running") ? 3000 : false,
   });
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   if (list.isPending) return <LoadingState />;
@@ -155,13 +159,18 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
     onSuccess: refresh,
   });
   const generate = useMutation({
-    mutationFn: () => api<GenerateDraftsResult>("POST", `/v1/outreach/campaigns/${c.id}/drafts`),
-    onSuccess: () => {
-      refresh();
+    mutationFn: () => api<OutreachCampaign>("POST", `/v1/outreach/campaigns/${c.id}/drafts`),
+    onSuccess: refresh,
+  });
+  const g = c.generation;
+  const busy = g?.status === "queued" || g?.status === "running";
+  // When a background run finishes, refresh the approval queue and call list once.
+  useEffect(() => {
+    if (g?.status === "done") {
       void qc.invalidateQueries({ queryKey: ["outreach-drafts"] });
       void qc.invalidateQueries({ queryKey: ["outreach-calls"] });
-    },
-  });
+    }
+  }, [g?.status, g?.finishedAt, qc]);
   const error = status.error ?? generate.error;
   if (editing) return <CampaignForm projectSlug={c.projectSlug} initial={c} onDone={() => setEditing(false)} />;
   return (
@@ -179,15 +188,19 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
               From {c.senderName} &lt;{c.senderEmail}&gt; · up to {c.dailyCap} a day · {c.sendDays.map((d) => DAYS[d]).join(", ")} {c.sendStartHour}:00–{c.sendEndHour}:00
             </p>
             <p className="text-sm text-slate-600">
-              {c.counts.pending} waiting for approval · {c.counts.approved} approved · {c.counts.sent} sent · {c.counts.rejected} rejected ·{" "}
+              {c.counts.pending} waiting for approval · {c.counts.approved} approved, waiting to send · {c.counts.rejected} rejected ·{" "}
               {c.counts.callsDone} of {c.counts.calls} calls made
+            </p>
+            <p className="text-sm text-slate-600">
+              {c.counts.sent} sent · {c.counts.replied} replied · {c.counts.clicked} opened the media kit · {c.counts.bounced} bounced ·{" "}
+              {c.counts.unsubscribed} unsubscribed{c.counts.failed ? ` · ${c.counts.failed} failed` : ""}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {c.status === "active" ? (
               <>
-                <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
-                  Create drafts
+                <Button onClick={() => generate.mutate()} disabled={generate.isPending || busy}>
+                  {busy ? "Creating drafts…" : "Create drafts"}
                 </Button>
                 <Button variant="secondary" onClick={() => status.mutate("pause")} disabled={status.isPending}>
                   Pause
@@ -206,13 +219,12 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
             </Button>
           </div>
         </div>
-        {generate.isSuccess ? (
-          <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
-            {generate.data.created} new draft{generate.data.created === 1 ? "" : "s"} to approve, {generate.data.calls} added to the call list.
-            {Object.entries(generate.data.skipped).map(([reason, n]) => ` ${reason}: ${n}.`)}
-            {generate.data.paragraphFallbacks ? ` ${generate.data.paragraphFallbacks} variant B draft(s) use the template alone (no personal paragraph).` : ""}
+        {c.status === "paused" && c.pausedReason ? (
+          <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+            Paused automatically: {c.pausedReason}. Check the bounced or complained-about addresses before activating again.
           </p>
         ) : null}
+        <GenerationStatus g={g} />
         {error ? (
           <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
             {message(error, "That didn't work.")}
@@ -283,5 +295,30 @@ function Results({ c, superAdmin }: { c: OutreachCampaign; superAdmin: boolean }
       ) : null}
       {end.isError ? <p role="alert" className="mt-2 text-red-700">{message(end.error, "Couldn't end the test.")}</p> : null}
     </div>
+  );
+}
+
+function GenerationStatus({ g }: { g: OutreachGeneration | null }) {
+  if (!g) return null;
+  if (g.status === "queued" || g.status === "running")
+    return (
+      <p role="status" className="rounded-md bg-slate-100 p-3 text-sm text-slate-700">
+        Creating drafts in the background… This page updates when it's done.
+      </p>
+    );
+  if (g.status === "failed")
+    return (
+      <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
+        Creating drafts failed{g.error ? `: ${g.error}` : ""}. Drafts made before the failure are kept; try again.
+      </p>
+    );
+  const r = g.result;
+  if (!r) return null;
+  return (
+    <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+      Last run ({formatDateTime(g.finishedAt)}): {r.created} new draft{r.created === 1 ? "" : "s"} to approve, {r.calls} added to the call list.
+      {Object.entries(r.skipped).map(([reason, n]) => ` ${reason}: ${n}.`)}
+      {r.paragraphFallbacks ? ` ${r.paragraphFallbacks} variant B draft(s) use the template alone (no personal paragraph).` : ""}
+    </p>
   );
 }

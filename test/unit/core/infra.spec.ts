@@ -6,7 +6,7 @@ import type { PrismaService } from "@core/database";
 import { ConfigError } from "@core/error";
 import { HealthController } from "@core/health/health.controller";
 import { HealthService } from "@core/health/health.service";
-import { LlmClient } from "@core/llm";
+import { LlmBudgetExceededError, LlmClient } from "@core/llm";
 import { redisConnectionFromUrl } from "@core/queue";
 import { StorageService } from "@core/storage";
 import { createValidationPipe } from "@core/validation";
@@ -126,13 +126,28 @@ describe("LlmClient", () => {
         { status: 200 },
       ),
     );
-    const llm = new LlmClient(makeProvidersConfig(), fetchImpl);
+    const ledger = { spentSince: jest.fn().mockResolvedValue(1.5), record: jest.fn() };
+    const llm = new LlmClient(
+      makeProvidersConfig(),
+      ledger,
+      fetchImpl,
+      () => new Date("2026-12-18T10:00:00Z"),
+    );
     expect(llm.enabled).toBe(true);
-    expect(await llm.complete({ system: "s", prompt: "p", maxTokens: 100 })).toEqual({
+    expect(await llm.complete({ system: "s", prompt: "p", maxTokens: 100, purpose: "test" })).toEqual({
       text: "{}",
       inputTokens: 10,
       outputTokens: 2,
     });
+    expect(ledger.spentSince).toHaveBeenCalledWith(new Date("2026-12-01T00:00:00Z"));
+    expect(ledger.record).toHaveBeenCalledWith({
+      purpose: "test",
+      model: "model-x",
+      inputTokens: 10,
+      outputTokens: 2,
+      costUsd: (10 * 3 + 2 * 15) / 1e6,
+    });
+    expect(await llm.usage()).toEqual({ spentUsd: 1.5, budgetUsd: expect.any(Number) });
     const [, init] = fetchImpl.mock.calls[0];
     expect(JSON.parse(init.body)).toMatchObject({ model: "model-x", max_tokens: 100, system: "s" });
     expect(init.headers["x-api-key"]).toBe("sk");
@@ -141,26 +156,44 @@ describe("LlmClient", () => {
   it("handles missing usage and HTTP errors", async () => {
     const llm = new LlmClient(
       makeProvidersConfig(),
+      null,
       jest
         .fn()
         .mockResolvedValueOnce(new Response("{}", { status: 200 }))
         .mockResolvedValueOnce(new Response("", { status: 429 })),
     );
-    expect(await llm.complete({ system: "s", prompt: "p", maxTokens: 1 })).toEqual({
+    expect(await llm.complete({ system: "s", prompt: "p", maxTokens: 1, purpose: "t" })).toEqual({
       text: "",
       inputTokens: 0,
       outputTokens: 0,
     });
-    await expect(llm.complete({ system: "s", prompt: "p", maxTokens: 1 })).rejects.toThrow(/HTTP 429/);
+    await expect(llm.complete({ system: "s", prompt: "p", maxTokens: 1, purpose: "t" })).rejects.toThrow(
+      /HTTP 429/,
+    );
+    expect(await llm.usage()).toMatchObject({ spentUsd: 0 });
+  });
+
+  it("refuses once the month's budget is spent, before calling Claude", async () => {
+    const fetchImpl = jest.fn();
+    const budget = makeProvidersConfig().config.llm_extraction.monthly_budget_usd;
+    const llm = new LlmClient(
+      makeProvidersConfig(),
+      { spentSince: jest.fn().mockResolvedValue(budget), record: jest.fn() },
+      fetchImpl,
+    );
+    await expect(
+      llm.complete({ system: "s", prompt: "p", maxTokens: 1, purpose: "t" }),
+    ).rejects.toBeInstanceOf(LlmBudgetExceededError);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("refuses when not configured", async () => {
     delete process.env.ANTHROPIC_API_KEY;
     const llm = new LlmClient(makeProvidersConfig());
     expect(llm.enabled).toBe(false);
-    await expect(llm.complete({ system: "s", prompt: "p", maxTokens: 1 })).rejects.toBeInstanceOf(
-      ConfigError,
-    );
+    await expect(
+      llm.complete({ system: "s", prompt: "p", maxTokens: 1, purpose: "t" }),
+    ).rejects.toBeInstanceOf(ConfigError);
   });
 });
 

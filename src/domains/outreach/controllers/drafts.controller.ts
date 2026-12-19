@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
-import { CurrentAdmin, type CurrentAdminUser } from "@core/auth";
+import { CurrentAdmin, SuperAdmin, type CurrentAdminUser } from "@core/auth";
 import type { PaginatedResult } from "@core/types";
 import type { Call, DraftView } from "../domain/views.js";
 import {
@@ -11,13 +11,23 @@ import {
 } from "../dto/outreach.dto.js";
 import { CallsService } from "../services/calls.service.js";
 import { DraftsService } from "../services/drafts.service.js";
+import { SendingService } from "../services/sending.service.js";
 
 @Controller({ path: "outreach", version: "1" })
 export class DraftsController {
   constructor(
     private readonly drafts: DraftsService,
     private readonly calls: CallsService,
+    private readonly sending: SendingService,
   ) {}
+
+  /** Super admin: the recipient of this sent email complained. Suppresses them and pauses the campaign. */
+  @Post("drafts/:id/complaint")
+  @SuperAdmin()
+  @HttpCode(204)
+  complaint(@Param("id", ParseUUIDPipe) id: string, @CurrentAdmin() admin: CurrentAdminUser): Promise<void> {
+    return this.sending.recordComplaint(id, admin.email);
+  }
 
   @Get("drafts")
   list(@Query() q: ListDraftsQuery): Promise<PaginatedResult<DraftView>> {

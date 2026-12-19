@@ -37,7 +37,7 @@ Shared:      src/core (config, database + outbox, queue, storage, fetch, llm, au
 | `data-exchange` | Supporting         | ImportJob; ExportJob                                                        | `ImportCompleted`, `ExportCompleted`                             | 5–7   |
 | `connectors`    | Core               | ConnectorLink                                                               | `AccountLinked`, `CheckoutLinkIssued`, `OrderPaid`, `SubscriptionChanged` | 9 |
 | `enrichment`    | Supporting         | EnrichmentLookup (cache + credit ledger); Apollo people search and reveal   | none (called by jobs for hiring contacts)                        | 5, 10 |
-| `outreach`      | Core               | Campaign; Draft (one per contact per campaign, A/B variant, review state, tracking); Call (call-list entry) | none yet (`DraftSent`, `ReplyReceived` in Task 5.5) | 5     |
+| `outreach`      | Core               | Campaign; Draft (one per contact per campaign, A/B variant, review and send state, tracking); Call (call-list entry); Mailbox (a sender's connected Gmail, token encrypted) | none (sending, replies and bounces are internal; suppressions go through compliance) | 5     |
 
 Phase 1 creates every context as an empty module with its barrel so boundaries are enforced from day one.
 
@@ -76,6 +76,7 @@ Phase 1 creates every context as an empty module with its barrel so boundaries a
 | Variant        | A (template only) or B (template plus Claude's personal paragraph), fixed per contact | version, test group |
 | Call List      | Contacts with a business phone, with talking points and an outcome  | dialer                       |
 | Do-not-contact list | Suppressed emails, phones and domains, checked everywhere     | blacklist, blocklist         |
+| Mailbox        | A sender's own Gmail account, connected by its owner, that outreach is sent from and replies arrive in | inbox, account, integration |
 
 ## Folder layout (every context)
 

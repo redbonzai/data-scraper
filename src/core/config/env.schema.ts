@@ -44,6 +44,16 @@ export const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "true"),
+  /** Development/test only: a built-in fake Gmail (nothing is sent, mailboxes connect without Google). */
+  GMAIL_FAKE: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
+  /**
+   * 32 random bytes, base64, used to encrypt mailbox refresh tokens at rest (AES-256-GCM). Required in production
+   * before a mailbox can be connected. Rotating it disconnects every mailbox (they connect again).
+   */
+  TOKEN_ENCRYPTION_KEY: optionalString,
   /** Optional remote headless browser (Chrome DevTools Protocol), e.g. a Browserless service, for JS-only sites. */
   BROWSER_WS_ENDPOINT: optionalString,
 });
@@ -68,6 +78,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
       throw new Error("Invalid environment: SEARCH_FAKE is not allowed in production");
     if (parsed.data.ENRICHMENT_FAKE)
       throw new Error("Invalid environment: ENRICHMENT_FAKE is not allowed in production");
+    if (parsed.data.GMAIL_FAKE)
+      throw new Error("Invalid environment: GMAIL_FAKE is not allowed in production");
   }
   return parsed.data;
 }

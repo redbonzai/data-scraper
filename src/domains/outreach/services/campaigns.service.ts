@@ -84,7 +84,7 @@ export class CampaignsService {
         );
       await this.validate(before.projectSlug, before);
     }
-    const after = await this.repo.updateCampaign(id, { status });
+    const after = await this.repo.updateCampaign(id, { status, pausedReason: null });
     await this.audit.record({
       actor,
       action: `outreach.campaign.${status === "active" ? "activate" : "pause"}`,

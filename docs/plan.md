@@ -269,6 +269,10 @@ Rule extractors; LLM extraction with evidence quotes; 50-page evaluation set in 
 - **Hardening carried in** (known gaps in the security and scalability standards, needed before real email goes out): security headers on the API (Helmet) and a Content-Security-Policy + HSTS for the admin app; draft generation moved to a queue job per campaign; one-query campaign counts; a Claude usage ledger with the `monthly_budget_usd` cap checked before each call.
 **Acceptance:** end-to-end against a fake Gmail; one real test send to an owner-controlled address in production before go-live; sending stops when bounces go over 5% or any spam complaint arrives. The hardening items above are each covered by a test.
 
+**Status: built 2026-12-18** (Decision 0016, [demo](./demo/phase5d-demo.md)), against a fake Gmail; the real test send and go-live wait for the owner (below). Gmail has no per-message spam-complaint signal, so a super admin records complaints on the sent draft; Google Postmaster Tools is watched by hand. Replies are read by history polling every 5 minutes (push notifications would need a public Pub/Sub topic). The posting list's outreach-status filter moved to Task 5.7 (data UI). Hardening: security headers on the API and a CSP/HSTS for the admin app; draft generation is a worker job; campaign counts use grouped queries; Claude calls are checked against `monthly_budget_usd` and recorded in `llm_usage`.
+
+**Go-live checklist (owner):** add the redirect URI `<app URL>/api/v1/outreach/mailboxes/google/callback` and the `gmail.send` + `gmail.readonly` scopes to the Google OAuth client; set `TOKEN_ENCRYPTION_KEY` in Railway (both services); SPF, DKIM and DMARC on warehousejobs.com; fill `outreach.postal_address`; connect both mailboxes and send a test email to yourself; then set `outreach.gmail.enabled: true` and deploy.
+
 ### Task 5.6 — Automatic mode and schedule
 **Owner:** backend + admin UI · **Contexts:** outreach
 - Only a super admin can switch a campaign to `automatic`, and only after it has had at least 25 approved sends. The switch shows the campaign's bounce, reply and unsubscribe rates first.

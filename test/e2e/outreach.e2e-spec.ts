@@ -80,20 +80,17 @@ describe("Outreach API (e2e)", () => {
       .set("Cookie", admin)
       .set(CSRF)
       .expect(200);
+    // Draft creation is queued for the worker; the campaign shows it as queued, and a second request is refused.
     expect(
       (
         await http()
           .post(`/api/v1/outreach/campaigns/${c.id}/drafts`)
           .set("Cookie", admin)
           .set(CSRF)
-          .expect(200)
-      ).body,
-    ).toEqual({
-      created: 0,
-      calls: 0,
-      skipped: {},
-      paragraphFallbacks: 0,
-    });
+          .expect(202)
+      ).body.generation,
+    ).toMatchObject({ status: "queued", requestedBy: "ops@warehousejobs.com", result: null });
+    await http().post(`/api/v1/outreach/campaigns/${c.id}/drafts`).set("Cookie", admin).set(CSRF).expect(409);
     expect(
       (
         await http()

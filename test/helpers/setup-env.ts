@@ -14,3 +14,6 @@ process.env.QUEUE_PREFIX = "le-test";
 process.env.SEARCH_FAKE = "true";
 // Fake Apollo: tests never spend enrichment credits, even when .env holds a real APOLLO_API_KEY.
 process.env.ENRICHMENT_FAKE = "true";
+// Fake Gmail: tests never send real email, even when .env holds Google credentials.
+process.env.GMAIL_FAKE = "true";
+process.env.TOKEN_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");

@@ -8,7 +8,7 @@ import { EnrichmentModule } from "@domains/enrichment";
 import { ExtractionModule, ExtractionWorkerModule } from "@domains/extraction";
 import { JobsModule, JobsWorkerModule } from "@domains/jobs";
 import { LeadsModule, LeadsWorkerModule } from "@domains/leads";
-import { OutreachModule } from "@domains/outreach";
+import { OutreachModule, OutreachWorkerModule } from "@domains/outreach";
 import { PipelineModule } from "@domains/pipeline";
 import { ProjectsModule } from "@domains/projects";
 import { ReportingModule } from "@domains/reporting";
@@ -38,4 +38,5 @@ export const WORKER_MODULES = [
   ExtractionWorkerModule,
   LeadsWorkerModule,
   JobsWorkerModule,
+  OutreachWorkerModule,
 ];

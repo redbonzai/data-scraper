@@ -24,6 +24,7 @@ import { SitesPage } from "@/routes/sites/sites";
 import { CompaniesPage } from "@/routes/companies/companies";
 import { CompanyDetailPage } from "@/routes/companies/company-detail";
 import { SuppressionsPage } from "@/routes/settings/suppressions";
+import { MailboxesPage } from "@/routes/settings/mailboxes";
 import { OutreachPage } from "@/routes/outreach/outreach";
 
 export interface RouterContext {
@@ -171,6 +172,18 @@ const projectDetailRoute = createRoute({
 });
 const providersRoute = createRoute({ getParentRoute: () => settingsRoute, path: "/providers", component: ProvidersPage });
 const suppressionsRoute = createRoute({ getParentRoute: () => settingsRoute, path: "/suppressions", component: SuppressionsPage });
+const mailboxesRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "/mailboxes",
+  validateSearch: (s: Record<string, unknown>): { connected?: string; error?: string } => ({
+    ...(typeof s.connected === "string" ? { connected: s.connected } : {}),
+    ...(typeof s.error === "string" ? { error: s.error } : {}),
+  }),
+  component: function MailboxesRoute() {
+    const search = mailboxesRoute.useSearch();
+    return <MailboxesPage {...search} />;
+  },
+});
 
 /** Super-admin screens: the API enforces this too; the redirect just avoids showing a 403. */
 const requireSuperAdmin = ({ context }: { context: { me: { user: { superAdmin: boolean } } } }) => {
@@ -194,7 +207,7 @@ export const routeTree = rootRoute.addChildren([
     siteRoute,
     companiesRoute,
     companyRoute,
-    settingsRoute.addChildren([settingsIndexRoute, projectsRoute, projectDetailRoute, providersRoute, suppressionsRoute, accessRoute, auditRoute]),
+    settingsRoute.addChildren([settingsIndexRoute, projectsRoute, projectDetailRoute, providersRoute, suppressionsRoute, mailboxesRoute, accessRoute, auditRoute]),
   ]),
 ]);
 

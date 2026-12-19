@@ -43,6 +43,20 @@ model ProcessedEvent {
 
 // ── core/audit ─────────────────────────────────────────────────────────────
 
+/// Every Claude call and its estimated cost: the ledger behind llm_extraction.monthly_budget_usd. Owned by core/llm.
+model LlmUsage {
+  id           String   @id @default(uuid()) @db.Uuid
+  purpose      String
+  model        String
+  inputTokens  Int      @map("input_tokens")
+  outputTokens Int      @map("output_tokens")
+  costUsd      Float    @map("cost_usd")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("llm_usage")
+}
+
 model AuditLog {
   id         String   @id @default(uuid()) @db.Uuid
   actor      String?
@@ -866,6 +880,10 @@ enum DraftStatus {
   rejected
   sent
   cancelled
+  /// Claimed by a send job; becomes sent, failed, cancelled, or back to approved on a mailbox problem.
+  sending
+  /// Gmail refused it permanently (see last_error).
+  failed
 
   @@map("draft_status")
 }
@@ -900,7 +918,7 @@ model OutreachCampaign {
   salesCopy       String         @map("sales_copy")
   mediaKitUrl     String         @map("media_kit_url")
   dailyCap        Int            @default(25) @map("daily_cap")
-  /// ISO weekdays 1 (Mon) to 7 (Sun).
+  /// Weekdays 0 (Sun) to 6 (Sat), in the project's outreach time zone.
   sendDays        Int[]          @default([1, 2, 3, 4, 5]) @map("send_days")
   sendStartHour   Int            @default(9) @map("send_start_hour")
   sendEndHour     Int            @default(16) @map("send_end_hour")
@@ -908,6 +926,10 @@ model OutreachCampaign {
   status          CampaignStatus @default(draft)
   abTestActive    Boolean        @default(true) @map("ab_test_active")
   abWinner        DraftVariant?  @map("ab_winner")
+  /// Why the campaign was paused automatically (bounce rate, spam complaint), or null.
+  pausedReason    String?        @map("paused_reason")
+  /// The last draft-generation job: status (queued, running, done, failed), result counts, error, timestamps.
+  generation      Json?
   createdBy       String?        @map("created_by")
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -953,6 +975,12 @@ model OutreachDraft {
   repliedAt         DateTime?    @map("replied_at") @db.Timestamptz(3)
   bouncedAt         DateTime?    @map("bounced_at") @db.Timestamptz(3)
   unsubscribedAt    DateTime?    @map("unsubscribed_at") @db.Timestamptz(3)
+  /// RFC 5322 Message-ID we set on the email; lets a retried send find an email Gmail already accepted.
+  messageIdHeader   String?      @map("message_id_header")
+  sendAttempts      Int          @default(0) @map("send_attempts")
+  lastError         String?      @map("last_error")
+  /// A super admin recorded a spam complaint from this recipient.
+  complainedAt      DateTime?    @map("complained_at") @db.Timestamptz(3)
   mediaKitClicks    Int          @default(0) @map("media_kit_clicks")
   firstClickAt      DateTime?    @map("first_click_at") @db.Timestamptz(3)
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -963,7 +991,38 @@ model OutreachDraft {
   @@unique([campaignId, contactEmail])
   @@index([contactEmail, sentAt])
   @@index([campaignId, status])
+  @@index([gmailThreadId])
   @@map("outreach_drafts")
+}
+
+enum MailboxStatus {
+  connected
+  /// Google refused the stored token (revoked, password changed): the owner must connect again.
+  needs_reconnect
+  disconnected
+
+  @@map("mailbox_status")
+}
+
+/// A sender's Gmail mailbox, connected by its owner (Decision 0016). Owned by outreach.
+model OutreachMailbox {
+  id                    String        @id @default(uuid()) @db.Uuid
+  email                 String        @unique
+  status                MailboxStatus @default(connected)
+  /// AES-256-GCM ciphertext of the OAuth refresh token (TOKEN_ENCRYPTION_KEY); null once disconnected.
+  refreshTokenEncrypted String?       @map("refresh_token_encrypted")
+  scopes                String[]
+  /// Gmail history id the next sync starts from.
+  historyId             String?       @map("history_id")
+  connectedBy           String?       @map("connected_by")
+  connectedAt           DateTime?     @map("connected_at") @db.Timestamptz(3)
+  lastSentAt            DateTime?     @map("last_sent_at") @db.Timestamptz(3)
+  lastSyncAt            DateTime?     @map("last_sync_at") @db.Timestamptz(3)
+  lastError             String?       @map("last_error")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("outreach_mailboxes")
 }
 
 /// A business phone to call by hand about a company's fresh jobs. Nothing is dialed automatically.

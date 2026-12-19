@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@core/database";
-import type { Prisma } from "@core/database/prisma-client";
+import { Prisma } from "@core/database/prisma-client";
 import type { VariantStats } from "../domain/ab-test.js";
-import type { Campaign, CampaignInput, CampaignStatus, Variant } from "../domain/campaign.js";
+import type { Campaign, CampaignInput, CampaignStatus, Generation, Variant } from "../domain/campaign.js";
 import type { DraftJob } from "../domain/render.js";
 import type {
   Call,
@@ -10,24 +10,40 @@ import type {
   CampaignView,
   Draft,
   DraftFilter,
+  Mailbox,
+  MailboxStatus,
   NewCall,
   NewDraft,
 } from "../domain/views.js";
-import { OutreachRepository } from "../repositories/outreach.repository.js";
+import { MailboxRepository, OutreachRepository } from "../repositories/outreach.repository.js";
 
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
-const toCampaign = (r: Prisma.OutreachCampaignGetPayload<object>): Campaign => ({ ...r });
-const toDraft = ({
-  gmailMessageId: _m,
-  gmailThreadId: _t,
-  ...r
-}: Prisma.OutreachDraftGetPayload<object>): Draft => ({
+const toCampaign = (r: Prisma.OutreachCampaignGetPayload<object>): Campaign => ({
+  ...r,
+  generation: (r.generation as unknown as Generation | null) ?? null,
+});
+const toDraft = (r: Prisma.OutreachDraftGetPayload<object>): Draft => ({
   ...r,
   jobs: r.jobs as unknown as DraftJob[],
 });
 const toCall = (r: Prisma.OutreachCallGetPayload<object>): Call => ({
   ...r,
   jobs: r.jobs as unknown as DraftJob[],
+});
+const emptyCounts = (): CampaignView["counts"] => ({
+  pending: 0,
+  approved: 0,
+  rejected: 0,
+  sending: 0,
+  sent: 0,
+  failed: 0,
+  cancelled: 0,
+  replied: 0,
+  bounced: 0,
+  unsubscribed: 0,
+  clicked: 0,
+  calls: 0,
+  callsDone: 0,
 });
 const emptyStats = (): VariantStats => ({
   drafts: 0,
@@ -59,10 +75,21 @@ export class PrismaOutreachRepository extends OutreachRepository {
         status: CampaignStatus;
         abTestActive: boolean;
         abWinner: Variant | null;
+        pausedReason: string | null;
+        generation: Generation | null;
       }
     >,
   ): Promise<Campaign> {
-    return toCampaign(await this.prisma.outreachCampaign.update({ where: { id }, data }));
+    const { generation, ...rest } = data;
+    return toCampaign(
+      await this.prisma.outreachCampaign.update({
+        where: { id },
+        data: {
+          ...rest,
+          ...(generation !== undefined ? { generation: generation ? json(generation) : Prisma.DbNull } : {}),
+        },
+      }),
+    );
   }
 
   async findCampaign(id: string): Promise<Campaign | null> {
@@ -81,26 +108,56 @@ export class PrismaOutreachRepository extends OutreachRepository {
     const rows = await this.prisma.outreachCampaign.findMany({
       where: projectSlug ? { projectSlug } : {},
       orderBy: { createdAt: "desc" },
+      take: 200,
     });
-    return Promise.all(rows.map(async (r) => ({ ...toCampaign(r), counts: await this.countsFor(r.id) })));
+    const counts = await this.countsForMany(rows.map((r) => r.id));
+    return rows.map((r) => ({ ...toCampaign(r), counts: counts.get(r.id) ?? emptyCounts() }));
   }
 
   async countsFor(campaignId: string): Promise<CampaignView["counts"]> {
-    const [byStatus, calls, callsDone] = await Promise.all([
-      this.prisma.outreachDraft.groupBy({ by: ["status"], where: { campaignId }, _count: { _all: true } }),
-      this.prisma.outreachCall.count({ where: { campaignId } }),
-      this.prisma.outreachCall.count({ where: { campaignId, outcome: { not: null } } }),
+    return (await this.countsForMany([campaignId])).get(campaignId) ?? emptyCounts();
+  }
+
+  /** Draft and call counts for many campaigns in three grouped queries (no query per campaign). */
+  private async countsForMany(ids: string[]): Promise<Map<string, CampaignView["counts"]>> {
+    const out = new Map<string, CampaignView["counts"]>();
+    if (!ids.length) return out;
+    const where = { campaignId: { in: ids } };
+    const flag = (field: "repliedAt" | "bouncedAt" | "unsubscribedAt" | "firstClickAt") =>
+      this.prisma.outreachDraft.groupBy({
+        by: ["campaignId"],
+        where: { ...where, [field]: { not: null } },
+        _count: { _all: true },
+      });
+    const [drafts, calls, callsDone, replied, bounced, unsubscribed, clicked] = await Promise.all([
+      this.prisma.outreachDraft.groupBy({ by: ["campaignId", "status"], where, _count: { _all: true } }),
+      this.prisma.outreachCall.groupBy({ by: ["campaignId"], where, _count: { _all: true } }),
+      this.prisma.outreachCall.groupBy({
+        by: ["campaignId"],
+        where: { ...where, outcome: { not: null } },
+        _count: { _all: true },
+      }),
+      flag("repliedAt"),
+      flag("bouncedAt"),
+      flag("unsubscribedAt"),
+      flag("firstClickAt"),
     ]);
-    const n = (s: string) => byStatus.find((b) => b.status === s)?._count._all ?? 0;
-    return {
-      pending: n("pending"),
-      approved: n("approved"),
-      rejected: n("rejected"),
-      sent: n("sent"),
-      cancelled: n("cancelled"),
-      calls,
-      callsDone,
+    const get = (id: string) => {
+      let c = out.get(id);
+      if (!c) out.set(id, (c = emptyCounts()));
+      return c;
     };
+    for (const d of drafts) {
+      const c = get(d.campaignId);
+      if (d.status in c) c[d.status as keyof CampaignView["counts"]] = d._count._all;
+    }
+    for (const r of calls) get(r.campaignId).calls = r._count._all;
+    for (const r of callsDone) get(r.campaignId).callsDone = r._count._all;
+    for (const r of replied) get(r.campaignId).replied = r._count._all;
+    for (const r of bounced) get(r.campaignId).bounced = r._count._all;
+    for (const r of unsubscribed) get(r.campaignId).unsubscribed = r._count._all;
+    for (const r of clicked) get(r.campaignId).clicked = r._count._all;
+    return out;
   }
 
   async draftedEmails(campaignId: string): Promise<Set<string>> {
@@ -111,10 +168,14 @@ export class PrismaOutreachRepository extends OutreachRepository {
     return new Set(rows.map((r) => r.contactEmail));
   }
 
-  async emailedSince(emails: string[], since: Date): Promise<Set<string>> {
+  async emailedSince(emails: string[], since: Date, exceptDraftId?: string): Promise<Set<string>> {
     if (!emails.length) return new Set();
     const rows = await this.prisma.outreachDraft.findMany({
-      where: { contactEmail: { in: emails }, sentAt: { gte: since } },
+      where: {
+        contactEmail: { in: emails },
+        sentAt: { gte: since },
+        ...(exceptDraftId ? { id: { not: exceptDraftId } } : {}),
+      },
       select: { contactEmail: true },
     });
     return new Set(rows.map((r) => r.contactEmail));
@@ -129,8 +190,15 @@ export class PrismaOutreachRepository extends OutreachRepository {
     return new Set(rows.map((r) => r.contactEmail));
   }
 
-  async createDraft(d: NewDraft): Promise<Draft> {
-    return toDraft(await this.prisma.outreachDraft.create({ data: { ...d, jobs: json(d.jobs) } }));
+  async createDraft(d: NewDraft): Promise<Draft | null> {
+    // skipDuplicates: two generation jobs (or replicas) racing for the same contact create one draft, not an error.
+    const { count } = await this.prisma.outreachDraft.createMany({
+      data: [{ ...d, jobs: json(d.jobs) }],
+      skipDuplicates: true,
+    });
+    if (!count) return null;
+    const r = await this.prisma.outreachDraft.findUnique({ where: { id: d.id } });
+    return r ? toDraft(r) : null;
   }
 
   async findDraft(id: string): Promise<Draft | null> {
@@ -219,8 +287,122 @@ export class PrismaOutreachRepository extends OutreachRepository {
     return new Set(rows.map((r) => r.phone));
   }
 
-  async createCall(c: NewCall): Promise<Call> {
-    return toCall(await this.prisma.outreachCall.create({ data: { ...c, jobs: json(c.jobs) } }));
+  async createCall(c: NewCall): Promise<Call | null> {
+    const { count } = await this.prisma.outreachCall.createMany({
+      data: [{ ...c, jobs: json(c.jobs) }],
+      skipDuplicates: true,
+    });
+    if (!count) return null;
+    const r = await this.prisma.outreachCall.findUnique({
+      where: { campaignId_phone: { campaignId: c.campaignId, phone: c.phone } },
+    });
+    return r ? toCall(r) : null;
+  }
+
+  // --- Sending
+
+  async activeCampaigns(): Promise<Campaign[]> {
+    return (await this.prisma.outreachCampaign.findMany({ where: { status: "active" }, take: 500 })).map(
+      toCampaign,
+    );
+  }
+
+  sentByCampaignSince(campaignId: string, since: Date): Promise<number> {
+    return this.prisma.outreachDraft.count({ where: { campaignId, sentAt: { gte: since } } });
+  }
+
+  sentBySenderSince(senderEmail: string, since: Date): Promise<number> {
+    return this.prisma.outreachDraft.count({
+      where: {
+        sentAt: { gte: since },
+        campaign: { senderEmail: { equals: senderEmail, mode: "insensitive" } },
+      },
+    });
+  }
+
+  async nextApproved(campaignId: string): Promise<Draft | null> {
+    const r = await this.prisma.outreachDraft.findFirst({
+      where: { campaignId, status: "approved" },
+      orderBy: [{ reviewedAt: "asc" }, { id: "asc" }],
+    });
+    return r ? toDraft(r) : null;
+  }
+
+  async claimForSending(id: string, messageIdHeader: string): Promise<boolean> {
+    const { count } = await this.prisma.outreachDraft.updateMany({
+      where: { id, status: "approved" },
+      data: { status: "sending", messageIdHeader, sendAttempts: { increment: 1 }, lastError: null },
+    });
+    return count === 1;
+  }
+
+  async markSent(
+    id: string,
+    d: { sentAt: Date; gmailMessageId: string; gmailThreadId: string },
+  ): Promise<void> {
+    await this.prisma.outreachDraft.update({
+      where: { id },
+      data: { ...d, status: "sent", lastError: null },
+    });
+  }
+
+  async endSendAttempt(
+    id: string,
+    status: "approved" | "failed" | "cancelled",
+    reason: string,
+  ): Promise<void> {
+    await this.prisma.outreachDraft.updateMany({
+      where: { id, status: "sending" },
+      data: {
+        status,
+        lastError: reason.slice(0, 500),
+        ...(status === "cancelled" ? { rejectReason: reason.slice(0, 300) } : {}),
+      },
+    });
+  }
+
+  async findSentByThread(threadId: string): Promise<Draft | null> {
+    const r = await this.prisma.outreachDraft.findFirst({
+      where: { gmailThreadId: threadId, status: "sent" },
+    });
+    return r ? toDraft(r) : null;
+  }
+
+  async markReplied(id: string, at: Date): Promise<boolean> {
+    return (
+      (
+        await this.prisma.outreachDraft.updateMany({
+          where: { id, repliedAt: null },
+          data: { repliedAt: at },
+        })
+      ).count === 1
+    );
+  }
+
+  async markBounced(id: string, at: Date): Promise<boolean> {
+    return (
+      (
+        await this.prisma.outreachDraft.updateMany({
+          where: { id, bouncedAt: null },
+          data: { bouncedAt: at },
+        })
+      ).count === 1
+    );
+  }
+
+  async markComplained(id: string, at: Date): Promise<void> {
+    await this.prisma.outreachDraft.updateMany({
+      where: { id, complainedAt: null },
+      data: { complainedAt: at },
+    });
+  }
+
+  async sendStats(campaignId: string): Promise<{ sent: number; bounced: number }> {
+    const [sent, bounced] = await Promise.all([
+      this.prisma.outreachDraft.count({ where: { campaignId, sentAt: { not: null } } }),
+      this.prisma.outreachDraft.count({ where: { campaignId, bouncedAt: { not: null } } }),
+    ]);
+    return { sent, bounced };
   }
 
   async findCall(id: string): Promise<Call | null> {
@@ -259,5 +441,67 @@ export class PrismaOutreachRepository extends OutreachRepository {
     },
   ): Promise<Call> {
     return toCall(await this.prisma.outreachCall.update({ where: { id }, data }));
+  }
+}
+
+const toMailbox = ({ refreshTokenEncrypted: _t, ...r }: Prisma.OutreachMailboxGetPayload<object>): Mailbox =>
+  r;
+
+@Injectable()
+export class PrismaMailboxRepository extends MailboxRepository {
+  constructor(private readonly prisma: PrismaService) {
+    super();
+  }
+
+  async list(): Promise<Mailbox[]> {
+    return (await this.prisma.outreachMailbox.findMany({ orderBy: { email: "asc" }, take: 100 })).map(
+      toMailbox,
+    );
+  }
+
+  async find(id: string): Promise<Mailbox | null> {
+    const r = await this.prisma.outreachMailbox.findUnique({ where: { id } });
+    return r ? toMailbox(r) : null;
+  }
+
+  async findByEmail(email: string): Promise<Mailbox | null> {
+    const r = await this.prisma.outreachMailbox.findUnique({ where: { email: email.toLowerCase() } });
+    return r ? toMailbox(r) : null;
+  }
+
+  async connect(d: {
+    email: string;
+    refreshTokenEncrypted: string;
+    scopes: string[];
+    historyId: string;
+    connectedBy: string | null;
+    connectedAt: Date;
+  }): Promise<Mailbox> {
+    const data = { ...d, email: d.email.toLowerCase(), status: "connected" as const, lastError: null };
+    return toMailbox(
+      await this.prisma.outreachMailbox.upsert({ where: { email: data.email }, create: data, update: data }),
+    );
+  }
+
+  async update(
+    id: string,
+    d: Partial<{
+      status: MailboxStatus;
+      refreshTokenEncrypted: string | null;
+      historyId: string | null;
+      lastSentAt: Date;
+      lastSyncAt: Date;
+      lastError: string | null;
+    }>,
+  ): Promise<Mailbox> {
+    return toMailbox(await this.prisma.outreachMailbox.update({ where: { id }, data: d }));
+  }
+
+  async tokenOf(id: string): Promise<string | null> {
+    const r = await this.prisma.outreachMailbox.findUnique({
+      where: { id },
+      select: { refreshTokenEncrypted: true, status: true },
+    });
+    return r?.status === "connected" ? r.refreshTokenEncrypted : null;
   }
 }
