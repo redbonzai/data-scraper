@@ -89,6 +89,7 @@ function SenderCard({ s }: { s: OutreachSender }) {
           {m?.connectedAt ? ` Connected by ${m.connectedBy ?? "someone"} on ${formatDateTime(m.connectedAt)}.` : ""}
           {m?.lastSentAt ? ` Last email sent ${formatDateTime(m.lastSentAt)}.` : ""}
           {m?.lastSyncAt ? ` Replies last checked ${formatDateTime(m.lastSyncAt)}.` : ""}
+          {m?.lastSummaryDay ? ` Last daily summary sent for ${m.lastSummaryDay}.` : ""}
         </p>
         {m?.lastError ? (
           <p className="rounded-md bg-amber-50 p-2 text-amber-900">

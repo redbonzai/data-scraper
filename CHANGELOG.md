@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Phase 5e — Automatic mode and the daily summary (2026-12-18)
+
+- **Automatic mode** (Decision 0017): a super admin can switch an active campaign to automatic once it has 25 sent emails that a person approved, a bounce rate under the limit, sending on and the mailbox connected. The campaign card shows those conditions and the bounce, reply and unsubscribe rates first; the server checks them again at the switch. In automatic mode the worker drafts new fresh postings every 30 minutes and the system approves them; sending keeps the window, caps, pacing and eligibility checks.
+- **Switching back** is open to every admin and immediate: unsent drafts the system approved return to the approval queue, and the sender refuses any it had already picked up. An automatic pause (bounces, spam complaint) also ends automatic mode.
+- **Daily summary** to each sender, from and to their own mailbox, after 17:00 local time on days with activity: sent, replies, unsubscribes and bounces per campaign, per A/B variant while the test runs, and what is waiting for approval. Sent once per day across replicas.
+- API: `GET /v1/outreach/campaigns/{id}/automatic`, `POST /v1/outreach/campaigns/{id}/mode`; `GenerateDraftsResult.autoApproved`; campaigns gain `automaticSince`, `automaticBy`; mailboxes gain `lastSummaryDay`.
+- Database: `outreach_campaigns.automatic_since`, `automatic_by`, `outreach_mailboxes.last_summary_day` (migration `20261219004149_phase5_automatic_mode`, additive). Config: `outreach.automatic` and `outreach.gmail.daily_summary_hour` in providers.yaml.
+- Tests no longer read `ANTHROPIC_API_KEY` or `EXTRACTION_MODEL` from `.env`, so no test can make a paid Claude call. Fake-clock acceptance test for the schedule.
+
 ### Phase 5d — Sending through Gmail, replies and bounces (2026-12-18)
 
 - **Mailboxes** (Decision 0016): each sender connects their own Gmail mailbox from Settings → Mailboxes (OAuth + PKCE, `gmail.send` and `gmail.readonly` only). Only configured senders can be connected, only by signing in to that mailbox. Refresh tokens are encrypted at rest (AES-256-GCM, `TOKEN_ENCRYPTION_KEY`) and revoked on disconnect. Test email to yourself; *Connect again* when Google refuses the token. `GMAIL_FAKE` for development and tests (refused in production).

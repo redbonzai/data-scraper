@@ -120,6 +120,8 @@ export const providersConfigSchema = z
             sync_every_minutes: z.number().int().min(1).max(60),
             bounce_pause_rate: z.number().min(0.01).max(0.5),
             bounce_pause_min_sent: z.number().int().min(5).max(1000),
+            /** Local hour (project time zone) after which each sender gets the day's summary. */
+            daily_summary_hour: z.number().int().min(0).max(23).default(17),
           })
           .strict()
           .default({
@@ -129,7 +131,18 @@ export const providersConfigSchema = z
             sync_every_minutes: 5,
             bounce_pause_rate: 0.05,
             bounce_pause_min_sent: 20,
+            daily_summary_hour: 17,
           }),
+        /** Automatic mode (Task 5.6): drafts and sends without approval once a campaign has earned it. */
+        automatic: z
+          .object({
+            /** Emails a person approved and sent before a super admin may switch a campaign to automatic. */
+            min_approved_sends: z.number().int().min(1).max(1000),
+            /** How often automatic campaigns draft new fresh postings. */
+            draft_every_minutes: z.number().int().min(10).max(1440),
+          })
+          .strict()
+          .default({ min_approved_sends: 25, draft_every_minutes: 30 }),
       })
       .strict(),
     google: z

@@ -27,6 +27,7 @@ import {
   OUTREACH_SEND_QUEUE,
   OUTREACH_SYNC_QUEUE,
 } from "./outreach.tokens.js";
+import { AutomaticService } from "./services/automatic.service.js";
 import { CallsService } from "./services/calls.service.js";
 import { CampaignsService } from "./services/campaigns.service.js";
 import { DraftGenerationService } from "./services/draft-generation.service.js";
@@ -41,6 +42,7 @@ import {
 } from "./services/outreach.processors.js";
 import { PublicLinksService } from "./services/public-links.service.js";
 import { SendingService } from "./services/sending.service.js";
+import { SummaryService } from "./services/summary.service.js";
 import { SyncService } from "./services/sync.service.js";
 
 /** Fake Gmail when GMAIL_FAKE=true (development, tests; refused in production), otherwise the Gmail API. */
@@ -75,6 +77,8 @@ const shared = [
   MailboxesService,
   SendingService,
   SyncService,
+  AutomaticService,
+  SummaryService,
 ];
 
 /**

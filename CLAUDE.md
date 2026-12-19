@@ -149,7 +149,8 @@ Full design: [`docs/agent/analysis/domain-design.md`](./docs/agent/analysis/doma
 
 - One-to-one email to the hiring contact of a fresh posting only, from a mailbox listed in the project's `outreach.senders` (Decision 0013). Never bulk, never to a bought or scraped list.
 - Every contact passes the eligibility rules in `outreach/domain/eligibility.ts` when a draft is created, when it is approved and immediately before it is sent. A new rule goes there, nowhere else.
-- A person approves every email until a super admin switches a campaign to automatic mode, which requires the conditions in plan.md Task 5.6.
+- A person approves every email until a super admin switches a campaign to automatic mode, which requires the conditions in plan.md Task 5.6 and Decision 0017 (checked again server-side at the switch). Only sends a person approved count towards readiness. System approvals carry `reviewedBy = system:automatic` (`AUTOMATIC_REVIEWER`); when a campaign leaves automatic mode (switched off or auto-paused) every unsent system-approved draft goes back to pending, and the sender refuses one whose campaign is no longer automatic. Switching off must stay open to every admin and take effect at once.
+- Anything sent on a schedule (automatic drafts, the daily summary) must be idempotent across worker replicas: a job id per time slot, or a conditional claim in the database before the side effect.
 - Every email carries the footer the template cannot remove: sender, postal address, reason, one-click unsubscribe. An unsubscribe takes effect before the next draft.
 - LLM-written text is untrusted: it is checked (`acceptParagraph`) and falls back to the template; it may only state facts from the posting and the campaign's sales copy.
 - A person places every phone call. Nothing dials automatically.

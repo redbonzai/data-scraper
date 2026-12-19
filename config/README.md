@@ -83,6 +83,10 @@ outreach:
     sync_every_minutes: 5           # replies and bounces
     bounce_pause_rate: 0.05         # pause a campaign over 5% bounces …
     bounce_pause_min_sent: 20       # … once it has sent at least 20
+    daily_summary_hour: 17          # local hour after which each sender gets the day's summary (only on days with activity)
+  automatic:                        # Task 5.6, Decision 0017
+    min_approved_sends: 25          # emails a person approved and sent before a super admin can switch a campaign to automatic
+    draft_every_minutes: 30         # how often automatic campaigns draft new fresh postings
 ```
 
 Each sender connects their mailbox in Settings → Mailboxes (needs `TOKEN_ENCRYPTION_KEY` and the Gmail redirect URI and scopes on the Google OAuth client; `GMAIL_FAKE=true` locally).

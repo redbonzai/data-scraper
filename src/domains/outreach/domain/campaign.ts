@@ -36,6 +36,9 @@ export interface Campaign {
   abWinner: Variant | null;
   /** Why the campaign was paused automatically (bounce rate, spam complaint), or null. */
   pausedReason: string | null;
+  /** When and by whom automatic mode was switched on; null in approval mode. */
+  automaticSince: Date | null;
+  automaticBy: string | null;
   /** The last draft-generation job. */
   generation: Generation | null;
   createdBy: string | null;

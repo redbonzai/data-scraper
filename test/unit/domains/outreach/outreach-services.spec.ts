@@ -18,6 +18,7 @@ import type { Call, Draft, NewDraft } from "@domains/outreach/domain/views";
 import type { OutreachRepository } from "@domains/outreach/repositories/outreach.repository";
 import { CallsService } from "@domains/outreach/services/calls.service";
 import { CampaignsService } from "@domains/outreach/services/campaigns.service";
+import type { AutomaticService } from "@domains/outreach/services/automatic.service";
 import type { DraftGenerationService } from "@domains/outreach/services/draft-generation.service";
 import { DraftsService } from "@domains/outreach/services/drafts.service";
 import type { SendingService } from "@domains/outreach/services/sending.service";
@@ -63,6 +64,8 @@ const campaign = (o: Partial<Campaign> = {}): Campaign => ({
   abTestActive: true,
   abWinner: null,
   pausedReason: null,
+  automaticSince: null,
+  automaticBy: null,
   generation: null,
   createdBy: null,
   createdAt: NOW,
@@ -131,6 +134,8 @@ describe("CampaignsService", () => {
       abWinner: _w,
       pausedReason: _pr,
       generation: _g,
+      automaticSince: _as,
+      automaticBy: _ab,
       createdBy: _c,
       createdAt: _ca,
       updatedAt: _u,
@@ -310,6 +315,24 @@ describe("DraftsService", () => {
       outputTokens: 1,
     });
     svc = build();
+  });
+
+  it("approves new drafts as the system in automatic mode, leaving earlier pending drafts to a person", async () => {
+    campaigns.find.mockResolvedValue(campaign({ mode: "automatic" }));
+    repo.findDraft.mockImplementation((id) =>
+      Promise.resolve(
+        created.find((c) => c.id === id)
+          ? ({ ...created.find((c) => c.id === id), status: "pending" } as Draft)
+          : null,
+      ),
+    );
+    repo.updateDraft.mockResolvedValue({} as Draft);
+    const r = await svc.generate("c1", "system:automatic");
+    expect(r).toMatchObject({ created: 1, autoApproved: 1 });
+    expect(repo.updateDraft).toHaveBeenCalledWith(
+      created[0]?.id,
+      expect.objectContaining({ status: "approved", reviewedBy: "system:automatic" }),
+    );
   });
 
   it("refuses to draft for a campaign that is not active", async () => {
@@ -665,7 +688,8 @@ describe("outreach controllers", () => {
     const calls = mock<CallsService>();
     const generation = mock<DraftGenerationService>();
     const sending = mock<SendingService>();
-    const c = new CampaignsController(campaigns, generation);
+    const automatic = mock<AutomaticService>();
+    const c = new CampaignsController(campaigns, generation, automatic);
     const {
       id: _i,
       senderName: _s,
@@ -675,6 +699,8 @@ describe("outreach controllers", () => {
       abWinner: _w,
       pausedReason: _pr,
       generation: _g,
+      automaticSince: _as,
+      automaticBy: _ab,
       createdBy: _c,
       createdAt: _ca,
       updatedAt: _u,
@@ -702,6 +728,9 @@ describe("outreach controllers", () => {
     expect(campaigns.endAbTest).toHaveBeenCalledWith("c1", "A", admin.email);
     expect(generation.request).toHaveBeenCalledWith("c1", admin.email);
 
+    await c.readiness("c1");
+    await c.setMode("c1", { mode: "approval" }, admin);
+    expect(automatic.setMode).toHaveBeenCalledWith("c1", "approval", admin);
     const d = new DraftsController(drafts, calls, sending);
     await d.complaint("d1", admin);
     expect(sending.recordComplaint).toHaveBeenCalledWith("d1", admin.email);

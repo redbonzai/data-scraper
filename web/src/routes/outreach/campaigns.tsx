@@ -7,18 +7,26 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { api, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { useMe } from "@/lib/auth";
-import type { OutreachCampaign, OutreachCampaignInput, OutreachGeneration, OutreachResults } from "@/lib/types";
+import type {
+  OutreachAutomaticReadiness,
+  OutreachCampaign,
+  OutreachCampaignInput,
+  OutreachGeneration,
+  OutreachResults,
+} from "@/lib/types";
 import { useProjectPicker } from "@/lib/use-project";
 
 const control = "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
-const FIELDS = "{{first_name}} {{name}} {{company}} {{job_title}} {{job_titles}} {{city}} {{location}} {{posted_date}} {{personal_paragraph}} {{media_kit_link}} {{sender_name}}";
+const FIELDS =
+  "{{first_name}} {{name}} {{company}} {{job_title}} {{job_titles}} {{city}} {{location}} {{posted_date}} {{personal_paragraph}} {{media_kit_link}} {{sender_name}}";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const BLANK: OutreachCampaignInput = {
   name: "",
   senderEmail: "bstaley@warehousejobs.com",
   subjectTemplate: "Your {{job_title}} opening in {{city}}",
-  bodyTemplate: "Hi {{first_name}},\n\n{{personal_paragraph}}\n\nOur media kit: {{media_kit_link}}\n\n{{sender_name}}",
+  bodyTemplate:
+    "Hi {{first_name}},\n\n{{personal_paragraph}}\n\nOur media kit: {{media_kit_link}}\n\n{{sender_name}}",
   salesCopy: "",
   mediaKitUrl: "",
   dailyCap: 25,
@@ -35,11 +43,14 @@ export function Campaigns() {
   const [creating, setCreating] = useState(false);
   const list = useQuery({
     queryKey: ["outreach-campaigns", slug],
-    queryFn: () => api<OutreachCampaign[]>("GET", "/v1/outreach/campaigns", { query: { projectSlug: slug! } }),
+    queryFn: () =>
+      api<OutreachCampaign[]>("GET", "/v1/outreach/campaigns", { query: { projectSlug: slug! } }),
     enabled: !!slug,
     // While drafts are being created in the background, check every few seconds for the result.
     refetchInterval: (q) =>
-      q.state.data?.some((c) => c.generation?.status === "queued" || c.generation?.status === "running") ? 3000 : false,
+      q.state.data?.some((c) => c.generation?.status === "queued" || c.generation?.status === "running")
+        ? 3000
+        : false,
   });
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   if (list.isPending) return <LoadingState />;
@@ -50,7 +61,9 @@ export function Campaigns() {
       </div>
       {creating && slug ? <CampaignForm projectSlug={slug} onDone={() => setCreating(false)} /> : null}
       {list.data.length === 0 && !creating ? (
-        <EmptyState title="No campaigns yet">Create one with your email template, sales copy and media kit link.</EmptyState>
+        <EmptyState title="No campaigns yet">
+          Create one with your email template, sales copy and media kit link.
+        </EmptyState>
       ) : (
         list.data.map((c) => <CampaignCard key={c.id} c={c} />)
       )}
@@ -58,14 +71,27 @@ export function Campaigns() {
   );
 }
 
-function CampaignForm({ projectSlug, onDone, initial }: { projectSlug: string; onDone: () => void; initial?: OutreachCampaign }) {
+function CampaignForm({
+  projectSlug,
+  onDone,
+  initial,
+}: {
+  projectSlug: string;
+  onDone: () => void;
+  initial?: OutreachCampaign;
+}) {
   const qc = useQueryClient();
   const [v, setV] = useState<OutreachCampaignInput>(initial ?? BLANK);
   const set = (k: keyof OutreachCampaignInput) => (e: { target: { value: string } }) =>
-    setV((s) => ({ ...s, [k]: ["dailyCap", "sendStartHour", "sendEndHour"].includes(k) ? Number(e.target.value) : e.target.value }));
+    setV((s) => ({
+      ...s,
+      [k]: ["dailyCap", "sendStartHour", "sendEndHour"].includes(k) ? Number(e.target.value) : e.target.value,
+    }));
   const save = useMutation({
     mutationFn: () =>
-      initial ? api<OutreachCampaign>("PATCH", `/v1/outreach/campaigns/${initial.id}`, { body: v }) : api<OutreachCampaign>("POST", "/v1/outreach/campaigns", { body: { projectSlug, ...v } }),
+      initial
+        ? api<OutreachCampaign>("PATCH", `/v1/outreach/campaigns/${initial.id}`, { body: v })
+        : api<OutreachCampaign>("POST", "/v1/outreach/campaigns", { body: { projectSlug, ...v } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["outreach-campaigns"] });
       onDone();
@@ -90,7 +116,11 @@ function CampaignForm({ projectSlug, onDone, initial }: { projectSlug: string; o
             save.mutate();
           }}
         >
-          {field("name", "Name", <input required className={control} value={v.name} onChange={set("name")} />)}
+          {field(
+            "name",
+            "Name",
+            <input required className={control} value={v.name} onChange={set("name")} />,
+          )}
           {field(
             "senderEmail",
             "Send from",
@@ -99,17 +129,68 @@ function CampaignForm({ projectSlug, onDone, initial }: { projectSlug: string; o
               <option value="support@warehousejobs.com">support@warehousejobs.com</option>
             </select>,
           )}
-          <div className="md:col-span-2">{field("subjectTemplate", "Subject", <input required className={control} value={v.subjectTemplate} onChange={set("subjectTemplate")} />)}</div>
           <div className="md:col-span-2">
-            {field("bodyTemplate", "Email template", <textarea required rows={8} className={`${control} font-mono`} value={v.bodyTemplate} onChange={set("bodyTemplate")} />)}
-            <p className="mt-1 text-xs text-slate-500">Merge fields: {FIELDS}. The footer (postal address, reason, unsubscribe link) is added to every email.</p>
+            {field(
+              "subjectTemplate",
+              "Subject",
+              <input
+                required
+                className={control}
+                value={v.subjectTemplate}
+                onChange={set("subjectTemplate")}
+              />,
+            )}
           </div>
           <div className="md:col-span-2">
-            {field("salesCopy", "Sales copy", <textarea rows={4} className={control} value={v.salesCopy} onChange={set("salesCopy")} />)}
-            <p className="mt-1 text-xs text-slate-500">The only claims Claude may make in the personal paragraph (variant B).</p>
+            {field(
+              "bodyTemplate",
+              "Email template",
+              <textarea
+                required
+                rows={8}
+                className={`${control} font-mono`}
+                value={v.bodyTemplate}
+                onChange={set("bodyTemplate")}
+              />,
+            )}
+            <p className="mt-1 text-xs text-slate-500">
+              Merge fields: {FIELDS}. The footer (postal address, reason, unsubscribe link) is added to every
+              email.
+            </p>
           </div>
-          {field("mediaKitUrl", "Media kit link (https)", <input required type="url" className={control} value={v.mediaKitUrl} onChange={set("mediaKitUrl")} />)}
-          {field("dailyCap", "Emails per day", <input type="number" min={1} max={200} className={control} value={v.dailyCap} onChange={set("dailyCap")} />)}
+          <div className="md:col-span-2">
+            {field(
+              "salesCopy",
+              "Sales copy",
+              <textarea rows={4} className={control} value={v.salesCopy} onChange={set("salesCopy")} />,
+            )}
+            <p className="mt-1 text-xs text-slate-500">
+              The only claims Claude may make in the personal paragraph (variant B).
+            </p>
+          </div>
+          {field(
+            "mediaKitUrl",
+            "Media kit link (https)",
+            <input
+              required
+              type="url"
+              className={control}
+              value={v.mediaKitUrl}
+              onChange={set("mediaKitUrl")}
+            />,
+          )}
+          {field(
+            "dailyCap",
+            "Emails per day",
+            <input
+              type="number"
+              min={1}
+              max={200}
+              className={control}
+              value={v.dailyCap}
+              onChange={set("dailyCap")}
+            />,
+          )}
           <fieldset className="text-sm">
             <legend className="font-medium">Send days</legend>
             <div className="mt-1 flex gap-2">
@@ -118,7 +199,14 @@ function CampaignForm({ projectSlug, onDone, initial }: { projectSlug: string; o
                   <input
                     type="checkbox"
                     checked={v.sendDays.includes(i)}
-                    onChange={(e) => setV((s) => ({ ...s, sendDays: e.target.checked ? [...s.sendDays, i].sort() : s.sendDays.filter((x) => x !== i) }))}
+                    onChange={(e) =>
+                      setV((s) => ({
+                        ...s,
+                        sendDays: e.target.checked
+                          ? [...s.sendDays, i].sort()
+                          : s.sendDays.filter((x) => x !== i),
+                      }))
+                    }
                   />
                   {d}
                 </label>
@@ -126,8 +214,30 @@ function CampaignForm({ projectSlug, onDone, initial }: { projectSlug: string; o
             </div>
           </fieldset>
           <div className="flex gap-2">
-            {field("sendStartHour", "From hour", <input type="number" min={0} max={23} className={control} value={v.sendStartHour} onChange={set("sendStartHour")} />)}
-            {field("sendEndHour", "To hour", <input type="number" min={1} max={24} className={control} value={v.sendEndHour} onChange={set("sendEndHour")} />)}
+            {field(
+              "sendStartHour",
+              "From hour",
+              <input
+                type="number"
+                min={0}
+                max={23}
+                className={control}
+                value={v.sendStartHour}
+                onChange={set("sendStartHour")}
+              />,
+            )}
+            {field(
+              "sendEndHour",
+              "To hour",
+              <input
+                type="number"
+                min={1}
+                max={24}
+                className={control}
+                value={v.sendEndHour}
+                onChange={set("sendEndHour")}
+              />,
+            )}
           </div>
           {save.isError ? (
             <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800 md:col-span-2">
@@ -155,7 +265,8 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
   const [showResults, setShowResults] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: ["outreach-campaigns"] });
   const status = useMutation({
-    mutationFn: (to: "activate" | "pause") => api<OutreachCampaign>("POST", `/v1/outreach/campaigns/${c.id}/${to}`),
+    mutationFn: (to: "activate" | "pause") =>
+      api<OutreachCampaign>("POST", `/v1/outreach/campaigns/${c.id}/${to}`),
     onSuccess: refresh,
   });
   const generate = useMutation({
@@ -172,7 +283,8 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
     }
   }, [g?.status, g?.finishedAt, qc]);
   const error = status.error ?? generate.error;
-  if (editing) return <CampaignForm projectSlug={c.projectSlug} initial={c} onDone={() => setEditing(false)} />;
+  if (editing)
+    return <CampaignForm projectSlug={c.projectSlug} initial={c} onDone={() => setEditing(false)} />;
   return (
     <Card>
       <CardContent className="space-y-3">
@@ -180,20 +292,32 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
           <div>
             <h2 className="text-lg font-semibold">
               {c.name}{" "}
-              <Badge tone={c.status === "active" ? "good" : c.status === "paused" ? "warn" : "neutral"}>{c.status}</Badge>{" "}
-              <Badge>{c.mode === "approval" ? "approve each email" : "automatic"}</Badge>{" "}
-              {c.abTestActive ? <Badge tone="brand">A/B test on</Badge> : <Badge>Variant {c.abWinner ?? "B"} only</Badge>}
+              <Badge tone={c.status === "active" ? "good" : c.status === "paused" ? "warn" : "neutral"}>
+                {c.status}
+              </Badge>{" "}
+              {c.mode === "automatic" ? (
+                <Badge tone="brand">automatic</Badge>
+              ) : (
+                <Badge>approve each email</Badge>
+              )}{" "}
+              {c.abTestActive ? (
+                <Badge tone="brand">A/B test on</Badge>
+              ) : (
+                <Badge>Variant {c.abWinner ?? "B"} only</Badge>
+              )}
             </h2>
             <p className="text-sm text-slate-500">
-              From {c.senderName} &lt;{c.senderEmail}&gt; · up to {c.dailyCap} a day · {c.sendDays.map((d) => DAYS[d]).join(", ")} {c.sendStartHour}:00–{c.sendEndHour}:00
+              From {c.senderName} &lt;{c.senderEmail}&gt; · up to {c.dailyCap} a day ·{" "}
+              {c.sendDays.map((d) => DAYS[d]).join(", ")} {c.sendStartHour}:00–{c.sendEndHour}:00
             </p>
             <p className="text-sm text-slate-600">
-              {c.counts.pending} waiting for approval · {c.counts.approved} approved, waiting to send · {c.counts.rejected} rejected ·{" "}
-              {c.counts.callsDone} of {c.counts.calls} calls made
+              {c.counts.pending} waiting for approval · {c.counts.approved} approved, waiting to send ·{" "}
+              {c.counts.rejected} rejected · {c.counts.callsDone} of {c.counts.calls} calls made
             </p>
             <p className="text-sm text-slate-600">
-              {c.counts.sent} sent · {c.counts.replied} replied · {c.counts.clicked} opened the media kit · {c.counts.bounced} bounced ·{" "}
-              {c.counts.unsubscribed} unsubscribed{c.counts.failed ? ` · ${c.counts.failed} failed` : ""}
+              {c.counts.sent} sent · {c.counts.replied} replied · {c.counts.clicked} opened the media kit ·{" "}
+              {c.counts.bounced} bounced · {c.counts.unsubscribed} unsubscribed
+              {c.counts.failed ? ` · ${c.counts.failed} failed` : ""}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -202,7 +326,11 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
                 <Button onClick={() => generate.mutate()} disabled={generate.isPending || busy}>
                   {busy ? "Creating drafts…" : "Create drafts"}
                 </Button>
-                <Button variant="secondary" onClick={() => status.mutate("pause")} disabled={status.isPending}>
+                <Button
+                  variant="secondary"
+                  onClick={() => status.mutate("pause")}
+                  disabled={status.isPending}
+                >
                   Pause
                 </Button>
               </>
@@ -219,9 +347,11 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
             </Button>
           </div>
         </div>
+        <AutomaticMode c={c} superAdmin={me.user.superAdmin} />
         {c.status === "paused" && c.pausedReason ? (
           <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-            Paused automatically: {c.pausedReason}. Check the bounced or complained-about addresses before activating again.
+            Paused automatically: {c.pausedReason}. Check the bounced or complained-about addresses before
+            activating again. Automatic mode was switched off.
           </p>
         ) : null}
         <GenerationStatus g={g} />
@@ -238,9 +368,13 @@ function CampaignCard({ c }: { c: OutreachCampaign }) {
 
 function Results({ c, superAdmin }: { c: OutreachCampaign; superAdmin: boolean }) {
   const qc = useQueryClient();
-  const r = useQuery({ queryKey: ["outreach-results", c.id], queryFn: () => api<OutreachResults>("GET", `/v1/outreach/campaigns/${c.id}/results`) });
+  const r = useQuery({
+    queryKey: ["outreach-results", c.id],
+    queryFn: () => api<OutreachResults>("GET", `/v1/outreach/campaigns/${c.id}/results`),
+  });
   const end = useMutation({
-    mutationFn: (winner: "A" | "B") => api<OutreachCampaign>("POST", `/v1/outreach/campaigns/${c.id}/ab-test/end`, { body: { winner } }),
+    mutationFn: (winner: "A" | "B") =>
+      api<OutreachCampaign>("POST", `/v1/outreach/campaigns/${c.id}/ab-test/end`, { body: { winner } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["outreach-campaigns"] });
       void qc.invalidateQueries({ queryKey: ["outreach-results", c.id] });
@@ -280,7 +414,9 @@ function Results({ c, superAdmin }: { c: OutreachCampaign; superAdmin: boolean }
         {r.data.replyRateDifference === null
           ? "No replies to compare yet."
           : `B is ${r.data.replyRateDifference >= 0 ? "ahead" : "behind"} by ${Math.abs(r.data.replyRateDifference)} points.`}{" "}
-        {r.data.moreSendsNeeded ? `About ${r.data.moreSendsNeeded.toLocaleString()} more sends per variant before the difference is reliable.` : null}
+        {r.data.moreSendsNeeded
+          ? `About ${r.data.moreSendsNeeded.toLocaleString()} more sends per variant before the difference is reliable.`
+          : null}
         {r.data.moreSendsNeeded === 0 ? "Enough sends to trust the difference." : null}
       </p>
       {superAdmin && r.data.abTestActive ? (
@@ -293,7 +429,11 @@ function Results({ c, superAdmin }: { c: OutreachCampaign; superAdmin: boolean }
           </Button>
         </div>
       ) : null}
-      {end.isError ? <p role="alert" className="mt-2 text-red-700">{message(end.error, "Couldn't end the test.")}</p> : null}
+      {end.isError ? (
+        <p role="alert" className="mt-2 text-red-700">
+          {message(end.error, "Couldn't end the test.")}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -309,16 +449,163 @@ function GenerationStatus({ g }: { g: OutreachGeneration | null }) {
   if (g.status === "failed")
     return (
       <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-        Creating drafts failed{g.error ? `: ${g.error}` : ""}. Drafts made before the failure are kept; try again.
+        Creating drafts failed{g.error ? `: ${g.error}` : ""}. Drafts made before the failure are kept; try
+        again.
       </p>
     );
   const r = g.result;
   if (!r) return null;
   return (
     <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
-      Last run ({formatDateTime(g.finishedAt)}): {r.created} new draft{r.created === 1 ? "" : "s"} to approve, {r.calls} added to the call list.
+      Last run ({formatDateTime(g.finishedAt)}): {r.created} new draft{r.created === 1 ? "" : "s"} to approve,{" "}
+      {r.calls} added to the call list.
       {Object.entries(r.skipped).map(([reason, n]) => ` ${reason}: ${n}.`)}
-      {r.paragraphFallbacks ? ` ${r.paragraphFallbacks} variant B draft(s) use the template alone (no personal paragraph).` : ""}
+      {r.paragraphFallbacks
+        ? ` ${r.paragraphFallbacks} variant B draft(s) use the template alone (no personal paragraph).`
+        : ""}
+      {r.autoApproved ? ` ${r.autoApproved} approved automatically; they go out inside the send window.` : ""}
     </p>
+  );
+}
+
+const rate = (r: number | null) => (r === null ? "—" : `${(r * 100).toFixed(1)}%`);
+
+/**
+ * Automatic mode: a super admin sees the campaign's record before switching on (plan.md Task 5.6); anyone can switch it
+ * off, which also returns unsent automatically approved drafts to the approval queue.
+ */
+function AutomaticMode({ c, superAdmin }: { c: OutreachCampaign; superAdmin: boolean }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const readiness = useQuery({
+    queryKey: ["outreach-automatic", c.id],
+    queryFn: () => api<OutreachAutomaticReadiness>("GET", `/v1/outreach/campaigns/${c.id}/automatic`),
+    enabled: open,
+  });
+  const setMode = useMutation({
+    mutationFn: (mode: "approval" | "automatic") =>
+      api<{ campaign: OutreachCampaign; draftsBackToQueue: number }>(
+        "POST",
+        `/v1/outreach/campaigns/${c.id}/mode`,
+        { body: { mode } },
+      ),
+    onSuccess: () => {
+      setOpen(false);
+      void qc.invalidateQueries({ queryKey: ["outreach-campaigns"] });
+      void qc.invalidateQueries({ queryKey: ["outreach-drafts"] });
+    },
+  });
+  const done = setMode.isSuccess ? (
+    <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+      {setMode.data.campaign.mode === "automatic"
+        ? "Automatic mode is on. New fresh postings are drafted and sent inside the send window."
+        : `Back to approval: each email waits for a person.${setMode.data.draftsBackToQueue ? ` ${setMode.data.draftsBackToQueue} unsent draft(s) are back in the approval queue.` : ""}`}
+    </p>
+  ) : null;
+  const failed = setMode.isError ? (
+    <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
+      {setMode.error instanceof ApiError ? setMode.error.message : "Couldn't change the mode."}
+    </p>
+  ) : null;
+
+  if (c.mode === "automatic")
+    return (
+      <div className="space-y-2 rounded-md border border-orange-200 bg-orange-50 p-3 text-sm">
+        <p>
+          Automatic since {formatDateTime(c.automaticSince)}
+          {c.automaticBy ? `, switched on by ${c.automaticBy}` : ""}. New fresh postings are drafted and sent
+          without approval, inside the send window and daily cap, after the same checks.
+        </p>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={setMode.isPending}
+          onClick={() => {
+            if (
+              window.confirm(
+                "Switch back to approval? Nothing more goes out without a person approving it; unsent automatic drafts go back to the queue.",
+              )
+            )
+              setMode.mutate("approval");
+          }}
+        >
+          Switch back to approval
+        </Button>
+        {done}
+        {failed}
+      </div>
+    );
+  if (!superAdmin || c.status !== "active") return done;
+  if (!open)
+    return (
+      <div className="space-y-2">
+        <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+          Switch to automatic…
+        </Button>
+        {done}
+      </div>
+    );
+  const r = readiness.data;
+  return (
+    <div className="space-y-2 rounded-md border border-slate-200 p-3 text-sm" aria-label="Automatic mode">
+      <p className="font-medium">Automatic mode</p>
+      <p className="text-slate-600">
+        The campaign drafts new fresh postings every half hour and sends them without approval, inside its
+        send window and daily cap, after the same checks. You can switch it back to approval at any time.
+      </p>
+      {readiness.isError ? (
+        <ErrorState error={readiness.error} onRetry={() => void readiness.refetch()} />
+      ) : !r ? (
+        <LoadingState />
+      ) : (
+        <>
+          <table className="max-w-sm">
+            <tbody>
+              <tr>
+                <td className="pr-4 text-slate-500">Emails approved by a person and sent</td>
+                <td>
+                  {r.personApprovedSends} of {r.minApprovedSends} needed
+                </td>
+              </tr>
+              <tr>
+                <td className="pr-4 text-slate-500">Bounce rate</td>
+                <td>{rate(r.rates.bounce)}</td>
+              </tr>
+              <tr>
+                <td className="pr-4 text-slate-500">Reply rate</td>
+                <td>{rate(r.rates.reply)}</td>
+              </tr>
+              <tr>
+                <td className="pr-4 text-slate-500">Unsubscribe rate</td>
+                <td>{rate(r.rates.unsubscribe)}</td>
+              </tr>
+            </tbody>
+          </table>
+          {r.reasons.length ? (
+            <div className="rounded-md bg-amber-50 p-2 text-amber-900">
+              <p className="font-medium">Not ready yet:</p>
+              <ul className="list-disc pl-5">
+                {r.reasons.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              disabled={!r.ready || setMode.isPending}
+              onClick={() => setMode.mutate("automatic")}
+            >
+              Switch to automatic
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </>
+      )}
+      {failed}
+    </div>
   );
 }

@@ -3856,6 +3856,82 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /v1/outreach/campaigns/{id}/automatic:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    get:
+      tags:
+      - Outreach
+      operationId: getOutreachAutomaticReadiness
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Whether the campaign may switch to automatic mode, with its bounce, reply and unsubscribe rates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutreachAutomaticReadiness'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/outreach/campaigns/{id}/mode:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    post:
+      tags:
+      - Outreach
+      operationId: setOutreachCampaignMode
+      x-implemented: true
+      x-phase: 5
+      x-context: outreach
+      summary: Switch a campaign between approval and automatic mode
+      description: Automatic needs a super admin and a ready campaign (checked again here; 422 lists the reasons). In
+        automatic mode the campaign drafts new fresh postings every `outreach.automatic.draft_every_minutes` and sends them
+        without approval, inside the same window, caps and eligibility checks. Switching back to approval is open to every
+        admin and takes effect at once; unsent drafts the system approved go back to the approval queue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - mode
+              properties:
+                mode:
+                  type: string
+                  enum:
+                  - approval
+                  - automatic
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - campaign
+                - draftsBackToQueue
+                properties:
+                  campaign:
+                    $ref: '#/components/schemas/OutreachCampaign'
+                  draftsBackToQueue:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     sessionCookie:
@@ -6756,7 +6832,15 @@ components:
           pausedReason:
             type: string
             nullable: true
-            description: Why the campaign was paused automatically (bounce rate, spam complaint).
+            description: Why the campaign was paused automatically (bounce rate, spam complaint). An automatic pause also
+              ends automatic mode.
+          automaticSince:
+            type: string
+            format: date-time
+            nullable: true
+          automaticBy:
+            type: string
+            nullable: true
           generation:
             $ref: '#/components/schemas/OutreachGeneration'
           createdBy:
@@ -6818,6 +6902,9 @@ components:
         paragraphFallbacks:
           type: integer
           description: Variant B drafts that used the template alone.
+        autoApproved:
+          type: integer
+          description: Automatic mode only; new drafts the system approved.
     OutreachDraft:
       type: object
       required:
@@ -7146,6 +7233,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        lastSummaryDay:
+          type: string
+          format: date
+          nullable: true
+          description: The local day of the last daily summary sent to this mailbox.
         lastError:
           type: string
           nullable: true
@@ -7176,3 +7268,49 @@ components:
           - $ref: '#/components/schemas/OutreachMailbox'
           type: object
           nullable: true
+    OutreachAutomaticReadiness:
+      type: object
+      required:
+      - ready
+      - reasons
+      - personApprovedSends
+      - minApprovedSends
+      - rates
+      - stats
+      properties:
+        ready:
+          type: boolean
+        reasons:
+          type: array
+          description: Why it can't switch yet; empty when ready.
+          items:
+            type: string
+        personApprovedSends:
+          type: integer
+          description: Sent emails whose draft a person approved.
+        minApprovedSends:
+          type: integer
+        rates:
+          type: object
+          description: Shares of sent emails (0–1); null before anything was sent.
+          properties:
+            bounce:
+              type: number
+              nullable: true
+            reply:
+              type: number
+              nullable: true
+            unsubscribe:
+              type: number
+              nullable: true
+        stats:
+          type: object
+          properties:
+            sent:
+              type: integer
+            bounced:
+              type: integer
+            replied:
+              type: integer
+            unsubscribed:
+              type: integer

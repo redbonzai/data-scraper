@@ -107,3 +107,7 @@ export class RecordCallBody {
 export class ConnectMailboxQuery {
   @IsEmail() @MaxLength(254) email!: string;
 }
+
+export class SetModeBody {
+  @IsIn(["approval", "automatic"]) mode!: "approval" | "automatic";
+}

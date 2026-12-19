@@ -280,6 +280,8 @@ Rule extractors; LLM extraction with evidence quotes; 50-page evaluation set in 
 - Daily summary to the sender: emails sent, replies and unsubscribes (per A/B variant while the test runs).
 **Acceptance:** a scheduled run with a fake clock sends only inside the window, never over the cap, and never to an ineligible contact.
 
+**Status: built 2026-12-18** (Decision 0017, [demo](./demo/phase5e-demo.md)). The acceptance test (`test/integration/outreach-automatic.integration.spec.ts`) runs the real queues' jobs on a fake clock from a Friday morning to the next Wednesday: 8 emails, all inside the window, 3/3/2 a day under a cap of 3, none on the weekend, none to a suppressed domain or an address that had replied; one summary a day; switching back to approval returns the 3 unsent drafts to the queue and nothing more is sent. Only sends a person approved count towards the 25. Switching back is open to every admin; an automatic pause also ends automatic mode. The summary is sent only on days with activity, after `daily_summary_hour` (17:00) local time.
+
 ### Task 5.7 — Data UI, search and exports (carried over)
 Reporting read model; dashboard (including job postings, contacts found and outreach results), Searches, Sites, Companies, **Contacts** page, job postings; global search (p95 < 300 ms on 100k companies); CSV/XLSX export.
 

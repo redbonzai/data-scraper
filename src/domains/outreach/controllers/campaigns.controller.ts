@@ -6,9 +6,12 @@ import {
   CreateCampaignBody,
   EndAbTestBody,
   ListCampaignsQuery,
+  SetModeBody,
   UpdateCampaignBody,
 } from "../dto/outreach.dto.js";
 import { CampaignsService } from "../services/campaigns.service.js";
+import type { Readiness } from "../domain/automatic.js";
+import { AutomaticService } from "../services/automatic.service.js";
 import { DraftGenerationService } from "../services/draft-generation.service.js";
 
 /** Only the fields the request sent (validated DTOs carry the rest as undefined). */
@@ -24,6 +27,7 @@ export class CampaignsController {
   constructor(
     private readonly campaigns: CampaignsService,
     private readonly generation: DraftGenerationService,
+    private readonly automatic: AutomaticService,
   ) {}
 
   @Get()
@@ -80,6 +84,23 @@ export class CampaignsController {
     @CurrentAdmin() admin: CurrentAdminUser,
   ): Promise<CampaignView> {
     return this.generation.request(id, admin.email);
+  }
+
+  /** Whether the campaign may switch to automatic mode, with its bounce, reply and unsubscribe rates. */
+  @Get(":id/automatic")
+  readiness(@Param("id", ParseUUIDPipe) id: string): Promise<Readiness> {
+    return this.automatic.readiness(id);
+  }
+
+  /** Automatic needs a super admin and a ready campaign; switching back to approval is open to every admin, at once. */
+  @Post(":id/mode")
+  @HttpCode(200)
+  setMode(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: SetModeBody,
+    @CurrentAdmin() admin: CurrentAdminUser,
+  ): Promise<{ campaign: CampaignView; draftsBackToQueue: number }> {
+    return this.automatic.setMode(id, body.mode, admin);
   }
 
   @Get(":id/results")

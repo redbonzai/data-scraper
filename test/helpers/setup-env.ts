@@ -4,6 +4,10 @@ import { resolve } from "node:path";
 
 process.env.NODE_ENV = "test"; // set before .env so dotenv cannot override it (no pretty-print transport in tests)
 process.env.LOG_LEVEL = process.env.LOG_LEVEL ?? "silent";
+// No paid Claude calls from any test, even when .env holds a real key: set empty before .env is read (dotenv never
+// overrides). Tests of the Claude client set their own fake key.
+process.env.ANTHROPIC_API_KEY = "";
+process.env.EXTRACTION_MODEL = "";
 config({ path: resolve(__dirname, "../../.env"), quiet: true });
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 // Unit tests never connect, but modules that load the config validate the environment on import. A placeholder

@@ -341,7 +341,8 @@
             "min_seconds_between_sends": 60,
             "sync_every_minutes": 5,
             "bounce_pause_rate": 0.05,
-            "bounce_pause_min_sent": 20
+            "bounce_pause_min_sent": 20,
+            "daily_summary_hour": 17
           },
           "type": "object",
           "properties": {
@@ -372,6 +373,12 @@
               "type": "integer",
               "minimum": 5,
               "maximum": 1000
+            },
+            "daily_summary_hour": {
+              "default": 17,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
             }
           },
           "required": [
@@ -381,6 +388,30 @@
             "sync_every_minutes",
             "bounce_pause_rate",
             "bounce_pause_min_sent"
+          ],
+          "additionalProperties": false
+        },
+        "automatic": {
+          "default": {
+            "min_approved_sends": 25,
+            "draft_every_minutes": 30
+          },
+          "type": "object",
+          "properties": {
+            "min_approved_sends": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "draft_every_minutes": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 1440
+            }
+          },
+          "required": [
+            "min_approved_sends",
+            "draft_every_minutes"
           ],
           "additionalProperties": false
         }
